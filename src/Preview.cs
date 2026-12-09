@@ -44,10 +44,11 @@ namespace ClaudeIsland
     internal static class Preview
     {
         /// <summary>Renders the sample cards on a desktop-like backdrop, once per theme. Nothing is shown on screen.</summary>
-        public static int Dump(string dir, string lang)
+        public static int Dump(string dir, string lang, bool withLogo)
         {
             Native.SetProcessDPIAware();
             Strings.Init(lang);
+            AppIcon.Enabled = withLogo;      // off by default: the logo is never written into repository files
             Directory.CreateDirectory(dir);
             string suffix = lang == "fr" ? "-fr" : "";
             foreach (string theme in new string[] { "dark", "light" })

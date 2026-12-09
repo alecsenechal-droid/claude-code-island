@@ -14,6 +14,8 @@ Notifications for [Claude Code](https://code.claude.com) that tell you *which se
 </p>
 
 > Unofficial community project. Not affiliated with or endorsed by Anthropic or Microsoft.
+>
+> **The Claude logo:** on your machine each card shows the Claude icon so you recognize at once who is talking. The icon is read at runtime from your own installed Claude desktop app and is never stored in this repository, which is why the screenshots above show the fallback (the project's colored initial). Without the Claude app, or with `"logo": false`, you get that fallback. The icon is ringed in a per-session color so sessions stay distinguishable.
 
 ## Why
 
@@ -90,6 +92,7 @@ Optional file `~\.claude-code-island\config.json`; every key is optional. Restar
 | `hotkeys` | `true` | `Ctrl+Alt+Y` / `N` / `X` |
 | `theme` | `"auto"` | `"auto"`, `"light"` or `"dark"` |
 | `language` | `"auto"` | `"auto"`, `"en"` or `"fr"` |
+| `logo` | `true` | Show the Claude icon from your installed Claude app (falls back to the project initial) |
 | `logEvents` | `false` | Also log event content locally (default logs only event names) |
 
 ## How it works

@@ -50,7 +50,7 @@ namespace ClaudeIsland
                     case "daemon": return RunDaemon();
                     case "quit": return Quit();
                     case "demo": return Demo.Run(HasFlag(args, "--interactive"));
-                    case "dump": return Preview.Dump(Opt(args, "--out", "."), Opt(args, "--lang", "en"));
+                    case "dump": return Preview.Dump(Opt(args, "--out", "."), Opt(args, "--lang", "en"), HasFlag(args, "--logo"));
                     case "doctor": return Doctor();
                     case "install-hooks": return HookSetup.Install(Opt(args, "--settings", HookSetup.DefaultSettingsPath()), ExePath, Console.Out);
                     case "uninstall-hooks": return HookSetup.Uninstall(Opt(args, "--settings", HookSetup.DefaultSettingsPath()), Console.Out);
@@ -76,7 +76,7 @@ namespace ClaudeIsland
             Console.WriteLine("  cci demo [--interactive]                play a few example notifications");
             Console.WriteLine("  cci doctor                              print a diagnostic report (attach it to bug reports)");
             Console.WriteLine("  cci quit                                stop the background island");
-            Console.WriteLine("  cci dump --out <dir> [--lang en|fr]     render preview PNGs without showing anything");
+            Console.WriteLine("  cci dump --out <dir> [--lang en|fr] [--logo]  render preview PNGs (logo only with --logo)");
             Console.WriteLine("  cci selftest                            run the built-in tests (briefly shows cards on screen)");
             Console.WriteLine("  cci hook                                (used by Claude Code) read an event on stdin");
         }
@@ -104,6 +104,7 @@ namespace ClaudeIsland
                 Application.EnableVisualStyles();
                 Config cfg = Config.Load();
                 Strings.Init(cfg.Language);
+                AppIcon.Enabled = cfg.Logo;
                 Host host = new Host(cfg);
                 host.StartPipeServer();
                 Application.Run(host);

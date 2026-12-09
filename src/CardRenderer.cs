@@ -130,16 +130,33 @@ namespace ClaudeIsland
                     // ---------- avatar (project initial, session color) + status badge ----------
                     RectangleF avR = new RectangleF(S.X + ip, S.Y + ip, av, av);
                     Color avColor = p.HighContrast ? p.Accent : Gfx.FromHue(Gfx.Hash(m.SessionId ?? m.Project ?? "?"), p.Light);
-                    using (GraphicsPath ap = Gfx.Round(avR, rad))
-                    using (SolidBrush ab = new SolidBrush(avColor))
-                        g.FillPath(ab, ap);
-                    string initial = Initial(m.Project);
-                    using (SolidBrush ib = new SolidBrush(Palette.InkOn(avColor)))
-                    using (StringFormat cf = new StringFormat(StringFormat.GenericTypographic))
+                    Bitmap logo = AppIcon.Get();
+                    if (logo != null)
                     {
-                        cf.Alignment = StringAlignment.Center; cf.LineAlignment = StringAlignment.Center;
-                        using (Font f = Fonts.Strong(18 * k))
-                            g.DrawString(initial, f, ib, avR, cf);
+                        // Claude's own icon (read from the user's installed app), ringed in the session's color
+                        // so two sessions are still told apart at a glance.
+                        GraphicsState st = g.Save();
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.DrawImage(logo, avR);
+                        g.Restore(st);
+                        float ringW = 2f * k;
+                        using (GraphicsPath rp = Gfx.Round(RectangleF.Inflate(avR, ringW / 2 + 1 * k, ringW / 2 + 1 * k), rad))
+                        using (Pen rpen = new Pen(avColor, ringW))
+                            g.DrawPath(rpen, rp);
+                    }
+                    else
+                    {
+                        using (GraphicsPath ap = Gfx.Round(avR, rad))
+                        using (SolidBrush ab = new SolidBrush(avColor))
+                            g.FillPath(ab, ap);
+                        string initial = Initial(m.Project);
+                        using (SolidBrush ib = new SolidBrush(Palette.InkOn(avColor)))
+                        using (StringFormat cf = new StringFormat(StringFormat.GenericTypographic))
+                        {
+                            cf.Alignment = StringAlignment.Center; cf.LineAlignment = StringAlignment.Center;
+                            using (Font f = Fonts.Strong(18 * k))
+                                g.DrawString(initial, f, ib, avR, cf);
+                        }
                     }
                     float bd = 20 * k;
                     RectangleF badge = new RectangleF(avR.Right - bd * 0.62f, avR.Bottom - bd * 0.62f, bd, bd);

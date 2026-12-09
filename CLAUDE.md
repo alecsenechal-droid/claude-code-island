@@ -42,7 +42,7 @@ Removes only its own hook entries (after a backup), stops the process and delete
 
 ## Customize
 
-Optional `~\.claude-code-island\config.json` (all keys optional; see the README table): `anchor`, `interactive`, `maxVisible`, `ttl*Sec`, `theme`, `language`, `hotkeys`, `logEvents`. Restart the island afterwards: `~\.claude-code-island\cci.exe quit` (it restarts itself on the next event).
+Optional `~\.claude-code-island\config.json` (all keys optional; see the README table): `anchor`, `interactive`, `maxVisible`, `ttl*Sec`, `theme`, `language`, `logo`, `hotkeys`, `logEvents`. Restart the island afterwards: `~\.claude-code-island\cci.exe quit` (it restarts itself on the next event).
 
 ## Working on the code
 
@@ -51,5 +51,6 @@ Optional `~\.claude-code-island\config.json` (all keys optional; see the README 
 * `.\tests\run.ps1` is the full local check: ASCII, parse, build, `cci.exe selftest` (pure functions, renderer, and the live island fed with realistic payloads on a private pipe), preview rendering, and an install/uninstall round trip into temp folders. The selftest briefly shows cards on screen. Tests never touch a real island or real settings (they set `CCI_PIPE` and `CCI_HOME`).
 * `cci.exe dump --out <dir> [--lang fr]` renders `preview-dark/light[-fr].png` without showing anything: use it for visual checks and to refresh `docs/`.
 * Design reference: Microsoft Windows 11 / Fluent guidance (motion 167/250/333 ms, 8 px transient-surface radius, Segoe UI Variable, status colors, elevation). Claude Code hooks reference: https://code.claude.com/docs/en/hooks . Keep changes consistent with both.
+* **Never commit the Claude logo or any Anthropic asset.** Cards load the icon at runtime from the user's installed Claude app (`src/AppIcon.cs`); `cci.exe dump` leaves it out unless `--logo` is passed, so previews in `docs/` must be generated without that flag.
 * Hooks must never break or slow Claude Code: `cci.exe hook` swallows every exception and exits 0; all events are `async` except `PermissionRequest`.
 * CI (`.github/workflows/ci.yml`) runs `tests/run.ps1` on `windows-latest` and uploads the previews.

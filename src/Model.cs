@@ -80,6 +80,7 @@ namespace ClaudeIsland
         public string Theme = "auto";            // auto | light | dark
         public bool LogEvents = false;           // also log event content (commands, messages) locally; off = metadata only
         public string Language = "auto";         // auto | en | fr
+        public bool Logo = true;                 // show the Claude icon from the installed Claude app (falls back to an initial)
 
         public static string Dir
         {
@@ -114,6 +115,7 @@ namespace ClaudeIsland
                 c.Theme = Json.Str(d, "theme") ?? c.Theme;
                 c.LogEvents = Json.Bool(d, "logEvents", c.LogEvents);
                 c.Language = Json.Str(d, "language") ?? c.Language;
+                c.Logo = Json.Bool(d, "logo", c.Logo);
             }
             catch { /* a broken config file must never break the island: use defaults */ }
             return c;

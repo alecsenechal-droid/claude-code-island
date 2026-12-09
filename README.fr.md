@@ -14,6 +14,8 @@ Des notifications pour [Claude Code](https://code.claude.com) qui disent **quell
 </p>
 
 > Projet communautaire non officiel. Non affilié à Anthropic ni à Microsoft.
+>
+> **Le logo Claude :** sur votre machine, chaque carte affiche l'icône de Claude pour reconnaître tout de suite qui parle. L'icône est lue au démarrage depuis votre application Claude installée et n'est jamais stockée dans ce dépôt, d'où les captures ci-dessus qui montrent le repli (l'initiale colorée du projet). Sans l'app Claude, ou avec `"logo": false`, c'est ce repli qui s'affiche. L'icône est cerclée d'une couleur propre à chaque session pour les distinguer.
 
 ## Pourquoi
 
@@ -90,6 +92,7 @@ Fichier facultatif `~\.claude-code-island\config.json` ; toutes les clés sont f
 | `hotkeys` | `true` | `Ctrl+Alt+Y` / `N` / `X` |
 | `theme` | `"auto"` | `"auto"`, `"light"` ou `"dark"` |
 | `language` | `"auto"` | `"auto"`, `"en"` ou `"fr"` |
+| `logo` | `true` | Affiche l'icône Claude de votre app installée (repli : initiale du projet) |
 | `logEvents` | `false` | Journalise aussi le contenu des événements (par défaut : seulement leurs noms) |
 
 ## Fonctionnement
