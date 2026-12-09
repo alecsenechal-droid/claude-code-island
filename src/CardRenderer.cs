@@ -94,7 +94,7 @@ namespace ClaudeIsland
                 lay.Surface = Rectangle.Round(S);
                 lay.BitmapSize = new Size(bw, bh);
 
-                Bitmap bmp = new Bitmap(bw, bh, PixelFormat.Format32bppArgb);
+                Bitmap bmp = new Bitmap(bw, bh, PixelFormat.Format32bppPArgb);
                 using (Graphics g = Graphics.FromImage(bmp))
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;

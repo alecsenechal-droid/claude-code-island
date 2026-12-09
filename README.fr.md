@@ -73,6 +73,32 @@ Rien à lancer. Claude Code exécute une minuscule commande (`cci.exe hook`, ~60
 | `Ctrl+Alt+X` | Ferme toutes les cartes |
 | Survol | Met en pause le compte à rebours d'effacement |
 
+### La pastille : toutes les sessions d'un coup d'œil
+
+Une fine pastille s'affiche en haut de l'écran dès que Claude Code a signalé une session à l'île. Elle montre un pictogramme et un nom par session, la plus urgente d'abord : un point cerclé **vous attend**, une coche **terminé**, un anneau ouvert **au travail**, une croix **erreur**, deux barres **en attente de votre prochain message**. Survolez-la pour ouvrir la liste complète avec l'état de chaque session et depuis quand ; cliquez une ligne pour aller à la fenêtre de cette session. Les cartes s'empilent juste en dessous. Désactivation : `"pill": false`.
+
+<p align="center">
+  <img src="docs/preview-pill-dark-fr.png" alt="La pastille fermée puis ouverte, thème sombre" width="49%">
+  <img src="docs/preview-pill-light-fr.png" alt="La pastille fermée puis ouverte, thème clair" width="49%">
+</p>
+
+### Sur votre téléphone et votre Apple Watch (ntfy)
+
+Loin de votre bureau, envoyez les mêmes alertes à votre iPhone, puis à votre Apple Watch, avec [ntfy](https://ntfy.sh) (gratuit, open source, sans compte).
+
+```powershell
+~\.claude-code-island\cci.exe notify-setup     # crée un topic aléatoire privé et affiche les 3 étapes ci-dessous
+~\.claude-code-island\cci.exe notify-test      # envoie une alerte de test
+```
+
+1. Installez l'app **ntfy** sur l'iPhone et autorisez ses notifications.
+2. Dans ntfy, abonnez-vous au topic affiché par `notify-setup` (gardez le serveur `ntfy.sh`).
+3. Dans l'app **Watch** de l'iPhone : *Notifications > ntfy > Dupliquer l'iPhone* (réglage par défaut). La montre affiche les alertes quand l'iPhone est verrouillé.
+
+Quand l'envoi a lieu : tout de suite pour chaque carte si vous êtes resté 60 s sans toucher clavier ni souris (`ntfyIdleSec`) ou si `ntfyAlways` est activé ; sinon seulement une carte qui vous attend et reste sans réponse après 10 s (`ntfyDelaySec`). Une carte à laquelle vous répondez à temps n'est jamais envoyée, et les cartes « terminé » ou « erreur » ne le sont pas quand vous travaillez au PC.
+
+**Confidentialité :** le serveur public ntfy n'est pas privé et le nom du topic est le seul secret : `notify-setup` en génère un long et aléatoire, ne le partagez pas. Par défaut seuls le projet, la branche et le type d'alerte (« Autorisation requise ») sont envoyés, jamais les commandes, questions ou messages ; mettez `ntfyContent` à `true` pour les inclure, ou utilisez un [serveur auto-hébergé](https://docs.ntfy.sh/install/) avec `ntfyServer` et `ntfyToken`.
+
 ### Autoriser / Refuser depuis la carte (expérimental, désactivé par défaut)
 
 Mettez `"interactive": true` dans la configuration : les cartes d'autorisation reçoivent des boutons **Autoriser** / **Refuser** (`Ctrl+Alt+Y` / `Ctrl+Alt+N`). La réponse repart par le hook `PermissionRequest` de Claude Code. Sans action pendant 20 secondes, ou si vous fermez la carte, Claude Code affiche sa demande habituelle : impossible de rester bloqué. La documentation ne précise pas qu'un hook `PermissionRequest` bloquant peut attendre un clic, d'où le mot *expérimental*. Essai : `cci.exe demo --interactive`.
@@ -93,6 +119,12 @@ Fichier facultatif `~\.claude-code-island\config.json` ; toutes les clés sont f
 | `theme` | `"auto"` | `"auto"`, `"light"` ou `"dark"` |
 | `language` | `"auto"` | `"auto"`, `"en"` ou `"fr"` |
 | `logo` | `true` | Affiche l'icône Claude de votre app installée (repli : initiale du projet) |
+| `pill` | `true` | Pastille permanente listant toutes les sessions |
+| `ntfyTopic` | aucun | Active les alertes téléphone / montre (défini par `cci notify-setup`) |
+| `ntfyServer` / `ntfyToken` | `"https://ntfy.sh"` / aucun | Serveur à utiliser ; jeton seulement pour un serveur privé |
+| `ntfyDelaySec` / `ntfyIdleSec` | `10` / `60` | Délai sans réponse ; seuil « absent » en secondes sans saisie |
+| `ntfyAlways` | `false` | Envoie chaque carte tout de suite, même quand vous êtes au PC |
+| `ntfyContent` | `false` | Inclut commande / question / résumé dans l'alerte (défaut : titres seulement) |
 | `logEvents` | `false` | Journalise aussi le contenu des événements (par défaut : seulement leurs noms) |
 
 ## Fonctionnement
@@ -108,7 +140,7 @@ Claude Code ──hook (JSON sur stdin)──> cci.exe hook ──tube nommé─
 
 ## Confidentialité
 
-Tout reste sur votre machine. Par défaut, `~\.claude-code-island\events.log` ne contient que l'heure, le nom de l'événement, un court identifiant de session et le nom de l'outil (512 Ko maximum). Le texte des commandes n'y figure que si vous activez `logEvents`.
+Tout reste sur votre machine, sauf si vous activez le canal ntfy (voir plus haut), qui n'envoie que des titres par défaut. L'île ne fait aucun autre appel réseau. Par défaut, `~\.claude-code-island\events.log` ne contient que l'heure, le nom de l'événement, un court identifiant de session et le nom de l'outil (512 Ko maximum). Le texte des commandes n'y figure que si vous activez `logEvents`.
 
 ## Dépannage
 
@@ -126,7 +158,8 @@ affiche la version, l'état de l'île, le nombre de hooks inscrits et les dernie
 
 L'honnêteté compte plus qu'un README parfait :
 
-* **Vérifié :** les 54 contrôles intégrés (`cci.exe selftest`, exécutés en CI) envoient à la vraie île des événements réalistes construits d'après les schémas documentés de Claude Code : création des cartes, remplacement plutôt que doublons, règles de fermeture, distinction des sessions, limite de pile, aller-retour Autoriser/Refuser, fusion et retrait des réglages sans toucher à vos autres hooks, rendu de 100 à 200 % en thème clair et sombre.
+* **Vérifié :** les 78 contrôles intégrés (`cci.exe selftest`, exécutés en CI) envoient à la vraie île des événements réalistes construits d'après les schémas documentés de Claude Code : création des cartes, remplacement plutôt que doublons, règles de fermeture, distinction des sessions, limite de pile, aller-retour Autoriser/Refuser, fusion et retrait des réglages sans toucher à vos autres hooks, rendu de 100 à 200 % en thème clair et sombre, états de la pastille. Le canal ntfy est testé contre un faux serveur local : contenu, confidentialité par défaut (titres seulement), « répondu à temps = pas d'envoi » et délai sans réponse.
+* **Non vérifié par l'auteur :** le dernier maillon vers le téléphone et la montre (ntfy.sh, puis l'app iPhone, puis l'Apple Watch). Il repose sur l'app iOS de ntfy et sur la duplication des alertes iPhone par la montre ; lancez `cci.exe notify-test` pour le vérifier sur vos appareils.
 * **Pas encore vérifié sur de vraies sessions :** que `AskUserQuestion` et `ExitPlanMode` atteignent les hooks `PermissionRequest` dans toutes les versions ; que les hooks se déclenchent pareil dans l'application de bureau Claude que dans la CLI ; qu'un hook `PermissionRequest` bloquant peut attendre un clic (d'où l'option *interactive* à activer soi-même) ; que `session_title` est fourni quand vous renommez une session. Si l'un de ces points ne tient pas, l'île se replie proprement (carte `Notification` simple, premier prompt comme étiquette). Les retours d'usage réel sont les bienvenus.
 
 ## Contribuer

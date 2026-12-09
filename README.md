@@ -73,6 +73,32 @@ Nothing to launch. Claude Code runs a tiny hook command (`cci.exe hook`, ~60 ms)
 | `Ctrl+Alt+X` | Dismisses all cards |
 | Hover | Pauses the fade-out countdown |
 
+### The pastille: every session at a glance
+
+A slim pill sits at the top of the screen as soon as Claude Code has told the island about a session. It shows one glyph and name per session, most urgent first: a ringed dot **needs you**, a check is **done**, an open ring is **working**, a cross is an **error**, two bars mean **waiting for your next message**. Hover it to open the full list with each session's state and how long ago it changed; click a row to jump to that session's window. Cards stack just below it. Turn it off with `"pill": false`.
+
+<p align="center">
+  <img src="docs/preview-pill-dark.png" alt="The pastille collapsed and open, dark theme" width="49%">
+  <img src="docs/preview-pill-light.png" alt="The pastille collapsed and open, light theme" width="49%">
+</p>
+
+### On your phone and Apple Watch (ntfy)
+
+Away from your desk, send the same alerts to your iPhone, and from there to your Apple Watch, through [ntfy](https://ntfy.sh) (free, open source, no account).
+
+```powershell
+~\.claude-code-island\cci.exe notify-setup     # creates a private random topic and prints the 3 steps below
+~\.claude-code-island\cci.exe notify-test      # sends a test alert
+```
+
+1. Install the **ntfy** app on your iPhone and allow its notifications.
+2. In ntfy, subscribe to the topic that `notify-setup` printed (keep the `ntfy.sh` server).
+3. In the iPhone **Watch** app: *Notifications > ntfy > Mirror iPhone Alerts* (the default). The watch shows alerts while the iPhone is locked.
+
+When it pushes: at once for every card when you have been away from the keyboard and mouse for 60 s (`ntfyIdleSec`) or if `ntfyAlways` is on; otherwise only a card that needs you and is still unanswered after 10 s (`ntfyDelaySec`). A card you answer in time is never pushed, and finished/error cards are not pushed while you are working at the PC.
+
+**Privacy:** the public ntfy server is not private, and the topic name is the only secret, so `notify-setup` generates a long random one and you should not share it. By default only the project, the branch and the alert type ("Needs your permission") are sent, never commands, questions or messages; set `ntfyContent` to `true` to include them, or use a [self-hosted server](https://docs.ntfy.sh/install/) with `ntfyServer` and `ntfyToken`.
+
 ### Allow / Deny from the card (experimental, off by default)
 
 Set `"interactive": true` in the config and permission cards get **Allow** / **Deny** buttons (`Ctrl+Alt+Y` / `Ctrl+Alt+N`). The answer is sent back through Claude Code's `PermissionRequest` hook. If you do nothing for 20 seconds, or close the card, Claude Code shows its normal prompt, so you can never get stuck. Whether a blocking `PermissionRequest` hook may wait for a click is not spelled out in the documentation, hence *experimental*. Try it with `cci.exe demo --interactive`.
@@ -93,6 +119,12 @@ Optional file `~\.claude-code-island\config.json`; every key is optional. Restar
 | `theme` | `"auto"` | `"auto"`, `"light"` or `"dark"` |
 | `language` | `"auto"` | `"auto"`, `"en"` or `"fr"` |
 | `logo` | `true` | Show the Claude icon from your installed Claude app (falls back to the project initial) |
+| `pill` | `true` | Always-on pastille listing every session |
+| `ntfyTopic` | none | Turns on phone / watch alerts (set by `cci notify-setup`) |
+| `ntfyServer` / `ntfyToken` | `"https://ntfy.sh"` / none | Server to use; token only for a private server |
+| `ntfyDelaySec` / `ntfyIdleSec` | `10` / `60` | Unanswered delay; "away" threshold in seconds without input |
+| `ntfyAlways` | `false` | Push every card at once, even when you are at the PC |
+| `ntfyContent` | `false` | Include command / question / summary text in the push (default: titles only) |
 | `logEvents` | `false` | Also log event content locally (default logs only event names) |
 
 ## How it works
@@ -109,7 +141,7 @@ Claude Code ──hook (stdin JSON)──> cci.exe hook ──named pipe──> 
 
 ## Privacy
 
-Everything stays on your machine. By default `~\.claude-code-island\events.log` contains only timestamps, event names, short session ids and tool names (capped at 512 KB). Command text is kept out of the log unless you set `logEvents` to `true`.
+Everything stays on your machine unless you turn on the ntfy channel (see above), which sends only titles by default. The island makes no other network call. By default `~\.claude-code-island\events.log` contains only timestamps, event names, short session ids and tool names (capped at 512 KB). Command text is kept out of the log unless you set `logEvents` to `true`.
 
 ## Troubleshooting
 
@@ -127,7 +159,8 @@ prints the version, whether the island runs, how many hooks are registered and t
 
 Honesty matters more than a clean README:
 
-* **Verified:** the 54 built-in checks (`cci.exe selftest`, run in CI) feed the real island realistic hook payloads built from Claude Code's documented schemas: card creation, replacement instead of duplicates, dismissal rules, session disambiguation, stack limit, Allow/Deny round trip, settings merge and uninstall that keep your other hooks, rendering at 100 to 200 % scaling in both themes.
+* **Verified:** the 78 built-in checks (`cci.exe selftest`, run in CI) feed the real island realistic hook payloads built from Claude Code's documented schemas: card creation, replacement instead of duplicates, dismissal rules, session disambiguation, pastille states, stack limit, Allow/Deny round trip, settings merge and uninstall that keep your other hooks, rendering at 100 to 200 % scaling in both themes. The ntfy channel is tested against a local fake server: payload, titles-only privacy default, "answered in time means no push", and the unanswered delay.
+* **Not verified by the author:** the last hop to the phone and watch (ntfy.sh to the iPhone app to the Apple Watch). It relies on ntfy's iOS app and on the watch mirroring iPhone alerts; run `cci.exe notify-test` to check it on your own devices.
 * **Not yet verified against live sessions:** that `AskUserQuestion` and `ExitPlanMode` reach `PermissionRequest` hooks in every Claude Code version; that hooks fire the same way in the Claude desktop app as in the CLI; that a blocking `PermissionRequest` hook may wait for a click (hence *interactive* being opt-in); that `session_title` is provided when you rename a session. When one of these does not hold the island degrades gracefully (falls back to the plain `Notification` card, or the first prompt as label). Reports from real use are very welcome.
 
 ## Contributing

@@ -32,6 +32,10 @@ Do not install anywhere else (not `%APPDATA%` / `%LOCALAPPDATA%`), and do not ad
 
 If editing `~\.claude\settings.json` is refused (for example by a permission rule), do not work around it: tell the user and have them run the command themselves.
 
+## Phone and Apple Watch alerts (optional, ask first)
+
+Only if the user wants alerts on their phone or watch. Explain that it sends alerts through the public ntfy.sh server (titles only by default: project, branch, alert type; never commands) and that the topic name is the only secret. With their agreement run `~\.claude-code-island\cci.exe notify-setup`, which writes a random `ntfyTopic` into `config.json` and prints the steps only the user can do: install the **ntfy** iPhone app, subscribe to the printed topic, and keep *Mirror iPhone Alerts* on for ntfy in the iPhone Watch app. Then run `cci.exe notify-test` and ask them whether the alert arrived on the phone and the watch. Do not repeat the topic anywhere else, and do not create accounts for them.
+
 ## Uninstall
 
 ```powershell
@@ -42,7 +46,7 @@ Removes only its own hook entries (after a backup), stops the process and delete
 
 ## Customize
 
-Optional `~\.claude-code-island\config.json` (all keys optional; see the README table): `anchor`, `interactive`, `maxVisible`, `ttl*Sec`, `theme`, `language`, `logo`, `hotkeys`, `logEvents`. Restart the island afterwards: `~\.claude-code-island\cci.exe quit` (it restarts itself on the next event).
+Optional `~\.claude-code-island\config.json` (all keys optional; see the README table): `anchor`, `interactive`, `maxVisible`, `ttl*Sec`, `theme`, `language`, `logo`, `pill`, `hotkeys`, `logEvents`, and the `ntfy*` keys. Restart the island afterwards: `~\.claude-code-island\cci.exe quit` (it restarts itself on the next event).
 
 ## Working on the code
 

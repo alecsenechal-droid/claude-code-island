@@ -47,7 +47,7 @@ Step 'Preview rendering' {
     & (Join-Path $root 'bin\cci.exe') dump --out $dir | Out-Null
     & (Join-Path $root 'bin\cci.exe') dump --out $dir --lang fr | Out-Null
     $pngs = Get-ChildItem $dir -Filter *.png
-    if ($pngs.Count -ne 4 -or ($pngs | Where-Object Length -lt 5000)) { throw 'previews missing or empty' }
+    if ($pngs.Count -ne 8 -or ($pngs | Where-Object Length -lt 5000)) { throw 'previews missing or empty' }
     Remove-Item -Recurse -Force $dir
 }
 

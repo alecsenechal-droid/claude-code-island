@@ -15,6 +15,82 @@ namespace ClaudeIsland
     {
         static int failures, checks;
         static Host host;
+        static Config cfgRef;
+        static int fakePort;
+        static readonly List<string> pushes = new List<string>();
+
+        // ---- a tiny fake ntfy server: records POST bodies and answers 200 ----
+
+        static void StartFakeNtfy()
+        {
+            System.Net.Sockets.TcpListener l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            l.Start();
+            fakePort = ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+            Thread t = new Thread(delegate ()
+            {
+                while (true)
+                {
+                    System.Net.Sockets.TcpClient c;
+                    try { c = l.AcceptTcpClient(); } catch (Exception) { return; }
+                    ThreadPool.QueueUserWorkItem(delegate { HandleFake(c); });
+                }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        static void HandleFake(System.Net.Sockets.TcpClient c)
+        {
+            try
+            {
+                using (c)
+                {
+                    System.Net.Sockets.NetworkStream s = c.GetStream();
+                    s.ReadTimeout = 5000;
+                    System.IO.MemoryStream ms = new System.IO.MemoryStream();
+                    byte[] buf = new byte[4096];
+                    int headerEnd = -1, need = -1;
+                    while (true)
+                    {
+                        int n = s.Read(buf, 0, buf.Length);
+                        if (n <= 0) break;
+                        ms.Write(buf, 0, n);
+                        byte[] all = ms.ToArray();
+                        string text = System.Text.Encoding.UTF8.GetString(all);
+                        if (headerEnd < 0)
+                        {
+                            headerEnd = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                            if (headerEnd >= 0)
+                            {
+                                System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text, "Content-Length:\\s*(\\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                need = m.Success ? int.Parse(m.Groups[1].Value) : 0;
+                            }
+                        }
+                        if (headerEnd >= 0 && System.Text.Encoding.UTF8.GetByteCount(text.Substring(headerEnd + 4)) >= need)
+                        {
+                            lock (pushes) pushes.Add(text.Substring(headerEnd + 4));
+                            break;
+                        }
+                    }
+                    byte[] resp = System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+                    s.Write(resp, 0, resp.Length);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        static void ClearPushes() { lock (pushes) pushes.Clear(); }
+        static int PushCount() { lock (pushes) return pushes.Count; }
+        static string WaitPush(Func<string, bool> pred, int ms)
+        {
+            DateTime until = DateTime.UtcNow.AddMilliseconds(ms);
+            while (DateTime.UtcNow < until)
+            {
+                lock (pushes) foreach (string b in pushes) if (pred == null || pred(b)) return b;
+                Thread.Sleep(40);
+            }
+            return null;
+        }
 
         static void Check(bool ok, string what)
         {
@@ -77,6 +153,8 @@ namespace ClaudeIsland
             Console.WriteLine("Island (live)");
             Config cfg = new Config();
             cfg.Hotkeys = false; cfg.Interactive = true; cfg.TtlDoneSec = 1; cfg.DismissOnProgress = false;
+            cfgRef = cfg;
+            StartFakeNtfy();
             ManualResetEvent ready = new ManualResetEvent(false);
             Thread ui = new Thread(delegate ()
             {
@@ -116,6 +194,11 @@ namespace ClaudeIsland
             Check(Client.DecisionJson("ask") == null && Client.DecisionJson("none") == null, "no decision JSON when the island does not answer");
             Check(CardRenderer.Clean("a\r\nb\tc\u0007", 50) == "a\nb  c", "Clean strips control characters and keeps newlines");
             Check(CardRenderer.Clean(new string('x', 900), 100).Length == 101, "Clean caps the length");
+            string topic = Push.NewTopic();
+            Check(Push.ValidTopic(topic) && topic.Length >= 20 && topic != Push.NewTopic(), "generated ntfy topics are valid, long and random");
+            Check(!Push.ValidTopic("has space") && !Push.ValidTopic("") && !Push.ValidTopic("a/b") && Push.ValidTopic("ok_topic-1"), "topic validation");
+            Dictionary<string, object> pj = Json.ParseObject(Push.BuildJson("t", "Titre \u00e9", "msg", 4, new string[] { "lock" }));
+            Check(Json.Str(pj, "title") == "Titre \u00e9" && Json.Int(pj, "priority", 0) == 4 && Json.Arr(pj, "tags").Count == 1, "push JSON keeps accents, priority and tags");
 
             Dictionary<string, object> parsed = Json.ParseObject("{\"a\":{\"b\":[1,2,3]},\"s\":\"\\u00e9\"}");
             Check(parsed != null && Json.Arr(Json.Obj(parsed, "a"), "b").Count == 3 && Json.Str(parsed, "s") == "\u00e9", "JSON parse");
@@ -183,6 +266,18 @@ namespace ClaudeIsland
                 }
                 Check(ok, "all sample cards render inside their bitmap (" + theme + ", x" + k + ")");
             }
+            foreach (string theme in new string[] { "dark", "light" })
+            foreach (bool open in new bool[] { false, true })
+            {
+                PillLayout pl;
+                List<PillItem> items = Preview.PillSamples();
+                using (Bitmap pb = PillRenderer.Render(items, Palette.Resolve(theme), 1.25f, open, -1, out pl))
+                {
+                    bool ok = new Rectangle(Point.Empty, pb.Size).Contains(pl.Surface) && pb.GetPixel(0, 0).A == 0;
+                    if (open) ok = ok && pl.Rows.Length == items.Count;
+                    Check(ok, "pastille renders " + (open ? "open" : "collapsed") + " (" + theme + ")");
+                }
+            }
             CardModel evil = Samples.Make(CardKind.Permission, new string('W', 300), new string('B', 300), new string('S', 800),
                 "Needs your permission", new string('L', 300), new string('x', 5000) + "\n\n\n\n\n\n\n");
             CardLayout l2;
@@ -247,6 +342,69 @@ namespace ClaudeIsland
             Send(Ev("SessionEnd", s2, cwd));
             Send(Ev("SessionEnd", s1, cwd));
             Check(Settles(0), "clean slate");
+
+            // The pastille follows each session's state.
+            Send(Ev("UserPromptSubmit", s1, cwd, "prompt", "first task"));
+            Check(WaitFor(delegate { return host.PillShown && host.PillItems.Count == 1; }, 3000), "pastille appears with the first session");
+            Check(OnUi<SessionState>(delegate { return host.PillItems[0].State; }) == SessionState.Working, "prompt submitted: session is Working");
+            Send(Ev("UserPromptSubmit", s2, cwd, "prompt", "second task"));
+            Send(Ev("PermissionRequest", s2, cwd, "tool_name", "Bash", "tool_input", Dict("command", "echo pill")));
+            Check(WaitFor(delegate { return host.PillItems.Count == 2 && host.PillItems[0].State == SessionState.NeedsYou; }, 3000), "a session waiting on you sorts first as NeedsYou");
+            Send(Ev("PostToolUse", s2, cwd, "tool_name", "Bash", "tool_input", Dict("command", "echo pill")));
+            Check(WaitFor(delegate { return host.PillItems.Count == 2 && host.PillItems[0].State == SessionState.Working; }, 3000), "tool finished: back to Working");
+            Send(Ev("Stop", s1, cwd, "last_assistant_message", "ok"));
+            Check(WaitFor(delegate { return host.PillItems.Exists(delegate (PillItem it) { return it.State == SessionState.Done; }); }, 3000), "Stop marks the session Done");
+            Send(Ev("Notification", s2, cwd, "notification_type", "idle_prompt", "message", "waiting"));
+            Check(WaitFor(delegate { return host.PillItems.Exists(delegate (PillItem it) { return it.State == SessionState.Waiting; }); }, 3000), "idle_prompt marks the session Waiting");
+            Send(Ev("SessionEnd", s1, cwd));
+            Send(Ev("SessionEnd", s2, cwd));
+            Check(WaitFor(delegate { return !host.PillShown; }, 3000), "pastille goes away when no session is left");
+            Settles(0);
+
+            // Phone / watch channel against a local fake ntfy server.
+            cfgRef.NtfyTopic = "selftest-topic";
+            cfgRef.NtfyServer = "http://127.0.0.1:" + fakePort;
+            cfgRef.NtfyAlways = true; cfgRef.NtfyContent = false; cfgRef.NtfyDelaySec = 1; cfgRef.NtfyIdleSec = 100000;
+            ClearPushes();
+            Send(Ev("Stop", s1, cwd, "last_assistant_message", "Everything finished"));
+            string body = WaitPush(null, 4000);
+            Check(body != null, "a finished card is pushed to the phone");
+            Dictionary<string, object> pj = Json.ParseObject(body);
+            Check(pj != null && Json.Str(pj, "topic") == "selftest-topic" && Json.Str(pj, "title").StartsWith("proj-a"), "push carries the topic and the project as title");
+            Check(Json.Str(pj, "message") == "Finished" && !body.Contains("Everything finished"), "titles only by default: the message text is not sent");
+            Check(Json.Int(pj, "priority", 0) == 3, "finished is normal priority");
+            Send(Ev("SessionEnd", s1, cwd)); Settles(0);
+
+            ClearPushes();
+            Send(Ev("PermissionRequest", s1, cwd, "tool_name", "Bash", "tool_input", Dict("command", "echo super-secret-command")));
+            body = WaitPush(null, 4000);
+            Check(body != null && !body.Contains("super-secret-command"), "a command never leaves the machine by default");
+            Check(body != null && Json.Int(Json.ParseObject(body), "priority", 0) == 4, "a permission request is high priority");
+            Send(Ev("SessionEnd", s1, cwd)); Settles(0);
+
+            cfgRef.NtfyContent = true; ClearPushes();
+            Send(Ev("PermissionRequest", s1, cwd, "tool_name", "Bash", "tool_input", Dict("command", "echo opted-in")));
+            body = WaitPush(null, 4000);
+            Check(body != null && body.Contains("echo opted-in"), "with ntfyContent the command is included");
+            cfgRef.NtfyContent = false;
+            Send(Ev("SessionEnd", s1, cwd)); Settles(0);
+
+            cfgRef.NtfyAlways = false; ClearPushes();      // you are "at the PC": only unanswered cards are pushed, after the delay
+            Dictionary<string, object> quick = Dict("command", "echo quick");
+            Send(Ev("PermissionRequest", s1, cwd, "tool_name", "Bash", "tool_input", quick));
+            Thread.Sleep(250);
+            Send(Ev("PostToolUse", s1, cwd, "tool_name", "Bash", "tool_input", quick));
+            Thread.Sleep(2600);
+            Check(PushCount() == 0, "answered within the delay: nothing is pushed");
+            Send(Ev("PermissionRequest", s1, cwd, "tool_name", "Bash", "tool_input", Dict("command", "echo slow")));
+            Check(WaitPush(null, 4500) != null, "still unanswered after the delay: pushed");
+            Send(Ev("SessionEnd", s1, cwd)); Settles(0);
+            ClearPushes();
+            Send(Ev("Stop", s1, cwd, "last_assistant_message", "done while you watch"));
+            Thread.Sleep(1800);
+            Check(PushCount() == 0, "finished while you are at the PC: not pushed");
+            Send(Ev("SessionEnd", s1, cwd)); Settles(0);
+            cfgRef.NtfyTopic = null;
 
             // Interactive permission: Allow, then Deny, then not interactive when no one waits.
             string reply = null;

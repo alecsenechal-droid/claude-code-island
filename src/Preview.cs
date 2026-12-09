@@ -43,6 +43,46 @@ namespace ClaudeIsland
 
     internal static class Preview
     {
+        public static List<PillItem> PillSamples()
+        {
+            List<PillItem> l = new List<PillItem>();
+            l.Add(new PillItem { SessionId = "a", Project = "api-server", Branch = "main", State = SessionState.NeedsYou, Since = DateTime.UtcNow.AddSeconds(-20) });
+            l.Add(new PillItem { SessionId = "b", Project = "web-app", Branch = "feat/login-form", State = SessionState.Done, Since = DateTime.UtcNow.AddMinutes(-2) });
+            l.Add(new PillItem { SessionId = "c", Project = "docs-site", Branch = "main", State = SessionState.Working, Since = DateTime.UtcNow.AddMinutes(-6) });
+            l.Add(new PillItem { SessionId = "d", Project = "infra", Branch = "fix/ci", State = SessionState.Error, Since = DateTime.UtcNow.AddMinutes(-9) });
+            l.Add(new PillItem { SessionId = "e", Project = "notes", Branch = null, State = SessionState.Waiting, Since = DateTime.UtcNow.AddMinutes(-14) });
+            return l;
+        }
+
+        /// <summary>The pastille, collapsed and open, on a backdrop.</summary>
+        static void DumpPill(string dir, string theme, string suffix, Palette pal, float k)
+        {
+            List<PillItem> items = PillSamples();
+            PillLayout l1, l2;
+            using (Bitmap collapsed = PillRenderer.Render(items, pal, k, false, -1, out l1))
+            using (Bitmap open = PillRenderer.Render(items, pal, k, true, 1, out l2))
+            {
+                int margin = (int)(40 * k), gap = (int)(28 * k);
+                int w = Math.Max(collapsed.Width, open.Width) + 2 * margin - 2 * Math.Min(l1.Pad, l2.Pad);
+                int h = 2 * margin + l1.Surface.Height + gap + l2.Surface.Height;
+                using (Bitmap canvas = new Bitmap(w, h, PixelFormat.Format32bppArgb))
+                using (Graphics g = Graphics.FromImage(canvas))
+                {
+                    Color a = theme == "dark" ? Color.FromArgb(255, 20, 24, 40) : Color.FromArgb(255, 196, 214, 240);
+                    Color b = theme == "dark" ? Color.FromArgb(255, 54, 38, 82) : Color.FromArgb(255, 238, 226, 244);
+                    using (LinearGradientBrush bg = new LinearGradientBrush(new Rectangle(0, 0, w, h), a, b, 60f))
+                        g.FillRectangle(bg, 0, 0, w, h);
+                    int cx = w / 2;
+                    g.DrawImage(collapsed, cx - collapsed.Width / 2, margin - l1.Pad);
+                    int y2 = margin + l1.Surface.Height + gap;
+                    g.DrawImage(open, cx - open.Width / 2, y2 - l2.Pad);
+                    string path = Path.Combine(dir, "preview-pill-" + theme + suffix + ".png");
+                    canvas.Save(path, ImageFormat.Png);
+                    Console.WriteLine(path);
+                }
+            }
+        }
+
         /// <summary>Renders the sample cards on a desktop-like backdrop, once per theme. Nothing is shown on screen.</summary>
         public static int Dump(string dir, string lang, bool withLogo)
         {
@@ -87,6 +127,7 @@ namespace ClaudeIsland
                     canvas.Save(path, ImageFormat.Png);
                     Console.WriteLine(path);
                 }
+                DumpPill(dir, theme, suffix, pal, k);
             }
             return 0;
         }

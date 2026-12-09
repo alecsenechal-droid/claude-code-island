@@ -44,6 +44,22 @@ namespace ClaudeIsland
         [DllImport("gdi32.dll")] internal static extern bool DeleteObject(IntPtr obj);
         [DllImport("gdi32.dll")] internal static extern bool DeleteDC(IntPtr hdc);
 
+        [StructLayout(LayoutKind.Sequential)] internal struct LASTINPUTINFO { public int cbSize; public int dwTime; }
+        [DllImport("user32.dll")] internal static extern bool GetLastInputInfo(ref LASTINPUTINFO p);
+        [DllImport("user32.dll")] internal static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        internal static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        internal const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10;
+
+        /// <summary>Seconds since the last keyboard or mouse input (0 if unknown).</summary>
+        internal static int IdleSeconds()
+        {
+            LASTINPUTINFO i = new LASTINPUTINFO();
+            i.cbSize = Marshal.SizeOf(typeof(LASTINPUTINFO));
+            if (!GetLastInputInfo(ref i)) return 0;
+            uint ms = unchecked((uint)Environment.TickCount - (uint)i.dwTime);
+            return (int)(ms / 1000);
+        }
+
         internal static string WindowTitle(IntPtr h)
         {
             int n = GetWindowTextLength(h);

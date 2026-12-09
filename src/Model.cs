@@ -49,9 +49,22 @@ namespace ClaudeIsland
         public string Cwd;
     }
 
+    /// <summary>Where a session stands, as far as its hook events tell.</summary>
+    internal enum SessionState { Idle, Working, NeedsYou, Waiting, Done, Error }
+
+    /// <summary>One row of the pastille.</summary>
+    internal sealed class PillItem
+    {
+        public string SessionId, Project, Branch, Cwd;
+        public SessionState State;
+        public DateTime Since;      // UTC
+    }
+
     /// <summary>What the daemon remembers about each Claude Code session.</summary>
     internal sealed class SessionInfo
     {
+        public SessionState State = SessionState.Idle;
+        public DateTime StateSince = DateTime.UtcNow;
         public string Id;
         public string Cwd;
         public string Project;
@@ -81,6 +94,16 @@ namespace ClaudeIsland
         public bool LogEvents = false;           // also log event content (commands, messages) locally; off = metadata only
         public string Language = "auto";         // auto | en | fr
         public bool Logo = true;                 // show the Claude icon from the installed Claude app (falls back to an initial)
+        public bool Pill = true;                 // always-on pastille listing every session and its state
+
+        // Phone / watch channel (ntfy). Off unless ntfyTopic is set.
+        public string NtfyTopic = null;          // e.g. cci-abc... (create one with `cci notify-setup`)
+        public string NtfyServer = "https://ntfy.sh";
+        public string NtfyToken = null;          // only for a private/self-hosted server with access control
+        public int NtfyDelaySec = 10;            // a card that needs you and is still unanswered after this long is pushed
+        public int NtfyIdleSec = 60;             // away = no keyboard/mouse for this long: then everything is pushed at once
+        public bool NtfyAlways = false;          // push every card immediately, even when you are at the PC
+        public bool NtfyContent = false;         // include command / question / summary text (default: titles only)
 
         public static string Dir
         {
@@ -116,6 +139,14 @@ namespace ClaudeIsland
                 c.LogEvents = Json.Bool(d, "logEvents", c.LogEvents);
                 c.Language = Json.Str(d, "language") ?? c.Language;
                 c.Logo = Json.Bool(d, "logo", c.Logo);
+                c.Pill = Json.Bool(d, "pill", c.Pill);
+                c.NtfyTopic = Json.Str(d, "ntfyTopic") ?? c.NtfyTopic;
+                c.NtfyServer = Json.Str(d, "ntfyServer") ?? c.NtfyServer;
+                c.NtfyToken = Json.Str(d, "ntfyToken") ?? c.NtfyToken;
+                c.NtfyDelaySec = Math.Max(0, Math.Min(600, Json.Int(d, "ntfyDelaySec", c.NtfyDelaySec)));
+                c.NtfyIdleSec = Math.Max(5, Math.Min(86400, Json.Int(d, "ntfyIdleSec", c.NtfyIdleSec)));
+                c.NtfyAlways = Json.Bool(d, "ntfyAlways", c.NtfyAlways);
+                c.NtfyContent = Json.Bool(d, "ntfyContent", c.NtfyContent);
             }
             catch { /* a broken config file must never break the island: use defaults */ }
             return c;

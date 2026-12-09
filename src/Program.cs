@@ -10,7 +10,7 @@ namespace ClaudeIsland
 {
     internal static class Program
     {
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
 
         /// <summary>Pipe name; tests override it with CCI_PIPE so they never touch a real daemon.</summary>
         public static string PipeName
@@ -54,6 +54,8 @@ namespace ClaudeIsland
                     case "doctor": return Doctor();
                     case "install-hooks": return HookSetup.Install(Opt(args, "--settings", HookSetup.DefaultSettingsPath()), ExePath, Console.Out);
                     case "uninstall-hooks": return HookSetup.Uninstall(Opt(args, "--settings", HookSetup.DefaultSettingsPath()), Console.Out);
+                    case "notify-setup": return NotifySetup(args);
+                    case "notify-test": return NotifyTest();
                     case "selftest": return Selftest.Run();
                     case "version": case "--version": case "-v": Console.WriteLine("claude-code-island " + Version); return 0;
                     default: Usage(); return mode.Length == 0 || mode == "help" || mode == "--help" || mode == "-h" ? 0 : 2;
@@ -74,6 +76,8 @@ namespace ClaudeIsland
             Console.WriteLine("  cci install-hooks [--settings <file>]   register the hooks in ~/.claude/settings.json (backup first)");
             Console.WriteLine("  cci uninstall-hooks [--settings <file>] remove them again");
             Console.WriteLine("  cci demo [--interactive]                play a few example notifications");
+            Console.WriteLine("  cci notify-setup [--topic <t>] [--server <url>]  send alerts to your phone and watch through ntfy");
+            Console.WriteLine("  cci notify-test                         send a test alert now");
             Console.WriteLine("  cci doctor                              print a diagnostic report (attach it to bug reports)");
             Console.WriteLine("  cci quit                                stop the background island");
             Console.WriteLine("  cci dump --out <dir> [--lang en|fr] [--logo]  render preview PNGs (logo only with --logo)");
@@ -119,6 +123,72 @@ namespace ClaudeIsland
             return 0;
         }
 
+        static bool French()
+        {
+            return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant() == "fr";
+        }
+
+        /// <summary>Writes ntfyTopic (and optionally ntfyServer) into config.json, keeping every other key.</summary>
+        static int NotifySetup(string[] args)
+        {
+            Dictionary<string, object> d = null;
+            try { if (File.Exists(Config.FilePath)) d = Json.ParseObject(File.ReadAllText(Config.FilePath)); } catch (Exception) { }
+            if (d == null)
+            {
+                if (File.Exists(Config.FilePath)) { Console.Error.WriteLine("Error: " + Config.FilePath + " is not valid JSON; fix or delete it first. Nothing was changed."); return 1; }
+                d = new Dictionary<string, object>();
+            }
+            string topic = Opt(args, "--topic", null) ?? Json.Str(d, "ntfyTopic") ?? Push.NewTopic();
+            if (!Push.ValidTopic(topic)) { Console.Error.WriteLine("Error: a topic may only contain letters, digits, - and _ (64 characters max)."); return 1; }
+            d["ntfyTopic"] = topic;
+            string server = Opt(args, "--server", null);
+            if (server != null) d["ntfyServer"] = server;
+            Directory.CreateDirectory(Config.Dir);
+            File.WriteAllText(Config.FilePath, Json.Pretty(d), new UTF8Encoding(false));
+            Client.Quit();                                   // the island re-reads the config when it restarts on the next event
+
+            bool fr = French();
+            Console.WriteLine(fr ? "Alertes t\u00e9l\u00e9phone / montre activ\u00e9es." : "Phone / watch alerts are on.");
+            Console.WriteLine("  topic:  " + topic);
+            Console.WriteLine("  server: " + (Json.Str(d, "ntfyServer") ?? "https://ntfy.sh"));
+            Console.WriteLine();
+            if (fr)
+            {
+                Console.WriteLine("\u00c0 faire sur votre iPhone :");
+                Console.WriteLine("  1. Installez l'app \"ntfy\" (App Store), autorisez ses notifications.");
+                Console.WriteLine("  2. Dans ntfy : + > Subscribe to topic > entrez le topic ci-dessus (laissez le serveur ntfy.sh).");
+                Console.WriteLine("  3. Sur l'app Watch de l'iPhone : Notifications > ntfy > Dupliquer l'iPhone (par d\u00e9faut).");
+                Console.WriteLine("     La montre re\u00e7oit les alertes quand l'iPhone est verrouill\u00e9.");
+                Console.WriteLine("  4. Testez : cci notify-test");
+                Console.WriteLine();
+                Console.WriteLine("Le nom du topic est le seul secret sur le serveur public : ne le partagez pas.");
+                Console.WriteLine("Par d\u00e9faut seuls le projet, la branche et le type d'alerte sont envoy\u00e9s, jamais les commandes.");
+            }
+            else
+            {
+                Console.WriteLine("On your iPhone:");
+                Console.WriteLine("  1. Install the \"ntfy\" app (App Store) and allow its notifications.");
+                Console.WriteLine("  2. In ntfy: + > Subscribe to topic > enter the topic above (keep the ntfy.sh server).");
+                Console.WriteLine("  3. In the iPhone Watch app: Notifications > ntfy > Mirror iPhone Alerts (the default).");
+                Console.WriteLine("     The watch gets alerts while the iPhone is locked.");
+                Console.WriteLine("  4. Test it: cci notify-test");
+                Console.WriteLine();
+                Console.WriteLine("On the public server the topic name is the only secret: do not share it.");
+                Console.WriteLine("By default only project, branch and alert type are sent, never commands.");
+            }
+            return 0;
+        }
+
+        static int NotifyTest()
+        {
+            Config c = Config.Load();
+            if (!Push.Enabled(c)) { Console.WriteLine("No topic configured. Run: cci notify-setup"); return 1; }
+            string err;
+            bool ok = Push.SendSync(c, "claude-code-island", "Test: if you read this on your phone or watch, alerts work.", 3, new string[] { "white_check_mark" }, out err);
+            Console.WriteLine(ok ? "Sent to " + c.NtfyServer + ". Check your phone and watch." : "Failed: " + err);
+            return ok ? 0 : 1;
+        }
+
         /// <summary>Environment.OSVersion lies without a manifest; the registry does not.</summary>
         static string WindowsVersion()
         {
@@ -147,6 +217,9 @@ namespace ClaudeIsland
             Console.WriteLine("config:     " + Config.FilePath + (File.Exists(Config.FilePath) ? "" : " (not created: defaults in use)"));
             Config c = Config.Load();
             Console.WriteLine("settings:   anchor=" + c.Anchor + " interactive=" + c.Interactive + " theme=" + c.Theme + " language=" + c.Language + " hotkeys=" + c.Hotkeys);
+            Console.WriteLine("phone/watch: " + (Push.Enabled(c) ? "ntfy on (" + c.NtfyServer + ", topic " + c.NtfyTopic.Substring(0, Math.Min(6, c.NtfyTopic.Length)) + "..., "
+                + (c.NtfyAlways ? "always" : "when away or unanswered") + (c.NtfyContent ? ", with content" : ", titles only") + ")" : "off (cci notify-setup to enable)"));
+            Console.WriteLine("pill:       " + (c.Pill ? "on" : "off"));
             Console.WriteLine("events log: " + Config.LogPath);
             try
             {

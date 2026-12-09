@@ -26,7 +26,17 @@ namespace ClaudeIsland
             { "more", "more" },
             { "info", "Notice" },
             { "plan_label", "Plan" },
-            { "question_label", "Question" }
+            { "question_label", "Question" },
+            { "st_working", "Working" },
+            { "st_needs", "Needs you" },
+            { "st_done", "Done" },
+            { "st_waiting", "Waiting" },
+            { "st_error", "Error" },
+            { "st_idle", "Idle" },
+            { "t_now", "now" },
+            { "t_min", "min" },
+            { "t_h", "h" },
+            { "pill_more", "more" }
         };
 
         static readonly Dictionary<string, string> Fr = new Dictionary<string, string>
@@ -46,7 +56,17 @@ namespace ClaudeIsland
             { "more", "autres" },
             { "info", "Avis" },
             { "plan_label", "Plan" },
-            { "question_label", "Question" }
+            { "question_label", "Question" },
+            { "st_working", "Au travail" },
+            { "st_needs", "Vous attend" },
+            { "st_done", "Termin\u00e9" },
+            { "st_waiting", "En attente" },
+            { "st_error", "Erreur" },
+            { "st_idle", "Inactif" },
+            { "t_now", "maintenant" },
+            { "t_min", "min" },
+            { "t_h", "h" },
+            { "pill_more", "autres" }
         };
 
         public static void Init(string setting)

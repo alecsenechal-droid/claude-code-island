@@ -54,45 +54,30 @@ namespace ClaudeIsland
     }
 
     /// <summary>
-    /// One notification card: a click-through-where-transparent, never-focused, topmost layered window
-    /// whose pixels (with alpha) come from <see cref="CardRenderer"/>.
+    /// A window whose pixels (with alpha) come from a bitmap: topmost, never activated, click-through where
+    /// the bitmap is only shadow. Cards and the pastille are both built on it.
     /// </summary>
-    internal sealed class CardWindow : Form
+    internal abstract class LayeredForm : Form
     {
-        public CardModel Model;
-        public CardLayout Lay;
         public int X, Y;
-        public int TargetY = int.MinValue;
         public double Alpha;
         public Anim YAnim, AAnim;
-        public bool Leaving;
-        public double DismissAt;      // clock ms at which the card leaves by itself (0 = never)
-        public bool Hovered;
-        public Action<CardWindow, int> ButtonClicked;
-        public Action<CardWindow> CloseClicked, BodyClicked;
 
-        readonly float k;
-        readonly Palette pal;
         Bitmap surface;
+        Size bitmapSize = new Size(1, 1);
         IntPtr memDC = IntPtr.Zero, hBmp = IntPtr.Zero, oldBmp = IntPtr.Zero;
-        int hover = CardRenderer.HoverNone;
         bool tracking;
 
-        public CardWindow(CardModel model, Palette palette, float scale)
+        protected LayeredForm()
         {
-            Model = model; pal = palette; k = scale;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             Size = new Size(1, 1);
             IntPtr unused = Handle; // create the window now (hidden)
-            Rerender();
         }
 
-        public int BitmapHeight { get { return Lay.BitmapSize.Height; } }
-        public int SurfaceHeight { get { return Lay.Surface.Height; } }
-        public int Pad { get { return Lay.Pad; } }
-        public bool Interactive { get { return Model.Buttons != null && Model.Buttons.Length > 0; } }
+        public Size BitmapSize { get { return bitmapSize; } }
 
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override CreateParams CreateParams
@@ -105,7 +90,16 @@ namespace ClaudeIsland
             }
         }
 
-        public void SetModel(CardModel m) { Model = m; hover = CardRenderer.HoverNone; Rerender(); }
+        /// <summary>The bitmap must be 32-bit premultiplied ARGB, as UpdateLayeredWindow expects.</summary>
+        protected void SetBitmap(Bitmap b)
+        {
+            Release();
+            surface = b;
+            bitmapSize = b.Size;
+            hBmp = b.GetHbitmap(Color.FromArgb(0));
+            memDC = Native.CreateCompatibleDC(IntPtr.Zero);
+            oldBmp = Native.SelectObject(memDC, hBmp);
+        }
 
         void Release()
         {
@@ -118,22 +112,12 @@ namespace ClaudeIsland
             if (surface != null) { surface.Dispose(); surface = null; }
         }
 
-        void Rerender()
-        {
-            Release();
-            CardLayout lay;
-            surface = CardRenderer.Render(Model, pal, k, hover, out lay);
-            Lay = lay;
-            hBmp = surface.GetHbitmap(Color.FromArgb(0));
-            memDC = Native.CreateCompatibleDC(IntPtr.Zero);
-            oldBmp = Native.SelectObject(memDC, hBmp);
-        }
-
         /// <summary>Push the current bitmap, position and opacity to the screen.</summary>
         public void Present()
         {
+            if (memDC == IntPtr.Zero) return;
             Native.POINT dst = new Native.POINT(); dst.x = X; dst.y = Y;
-            Native.SIZE sz = new Native.SIZE(); sz.cx = Lay.BitmapSize.Width; sz.cy = Lay.BitmapSize.Height;
+            Native.SIZE sz = new Native.SIZE(); sz.cx = bitmapSize.Width; sz.cy = bitmapSize.Height;
             Native.POINT src = new Native.POINT();
             Native.BLENDFUNCTION bf = new Native.BLENDFUNCTION();
             bf.BlendOp = 0; bf.BlendFlags = 0; bf.AlphaFormat = 1; // AC_SRC_OVER + AC_SRC_ALPHA
@@ -143,32 +127,27 @@ namespace ClaudeIsland
 
         public void ShowNoActivate() { Native.ShowWindow(Handle, Native.SW_SHOWNOACTIVATE); }
         public void HideWindow() { Native.ShowWindow(Handle, Native.SW_HIDE); }
+        public void RaiseTopmost() { Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE); }
 
-        public Bitmap SnapshotCopy() { return surface == null ? null : (Bitmap)surface.Clone(); }
-
-        // ---------- mouse ----------
-        int HitTest(int px, int py)
-        {
-            if (Lay == null) return CardRenderer.HoverNone;
-            if (Lay.Close.Contains(px, py)) return CardRenderer.HoverClose;
-            for (int i = 0; i < Lay.Buttons.Length; i++) if (Lay.Buttons[i].Contains(px, py)) return i;
-            return CardRenderer.HoverNone;
-        }
+        /// <summary>True where the window takes the mouse; px, py are relative to the window's top-left.</summary>
+        protected abstract bool HitSurface(int px, int py);
+        protected virtual void OnPointerMove(int px, int py) { }
+        protected virtual void OnPointerLeave() { }
+        protected virtual void OnPointerUp(int px, int py) { }
 
         protected override void WndProc(ref Message m)
         {
             switch (m.Msg)
             {
                 case Native.WM_MOUSEACTIVATE:
-                    m.Result = (IntPtr)Native.MA_NOACTIVATE; // clicking a card never steals focus from the terminal
+                    m.Result = (IntPtr)Native.MA_NOACTIVATE; // clicking never steals focus from the terminal
                     return;
                 case Native.WM_NCHITTEST:
                     {
                         long lp = m.LParam.ToInt64();
                         int sx = (short)(lp & 0xFFFF), sy = (short)((lp >> 16) & 0xFFFF);
-                        // Only the card itself takes clicks; the shadow margin lets them through.
-                        bool inside = Lay != null && Lay.Surface.Contains(sx - X, sy - Y);
-                        m.Result = (IntPtr)(inside ? Native.HTCLIENT : Native.HTTRANSPARENT);
+                        // Only the surface itself takes clicks; the shadow margin lets them through.
+                        m.Result = (IntPtr)(HitSurface(sx - X, sy - Y) ? Native.HTCLIENT : Native.HTTRANSPARENT);
                         return;
                     }
                 case Native.WM_MOUSEMOVE:
@@ -182,24 +161,17 @@ namespace ClaudeIsland
                             Native.TrackMouseEvent(ref t);
                             tracking = true;
                         }
-                        Hovered = true;
-                        int h = HitTest(px, py);
-                        Cursor = h == CardRenderer.HoverNone ? Cursors.Default : Cursors.Hand;
-                        if (h != hover) { hover = h; Rerender(); Present(); }
+                        OnPointerMove(px, py);
                         break;
                     }
                 case Native.WM_MOUSELEAVE:
-                    tracking = false; Hovered = false;
-                    if (hover != CardRenderer.HoverNone) { hover = CardRenderer.HoverNone; Rerender(); Present(); }
+                    tracking = false;
+                    OnPointerLeave();
                     break;
                 case Native.WM_LBUTTONUP:
                     {
                         long lp = m.LParam.ToInt64();
-                        int px = (short)(lp & 0xFFFF), py = (short)((lp >> 16) & 0xFFFF);
-                        int h = HitTest(px, py);
-                        if (h == CardRenderer.HoverClose) { if (CloseClicked != null) CloseClicked(this); }
-                        else if (h >= 0) { if (ButtonClicked != null) ButtonClicked(this, h); }
-                        else if (BodyClicked != null) BodyClicked(this);
+                        OnPointerUp((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF));
                         return;
                     }
             }
@@ -210,6 +182,78 @@ namespace ClaudeIsland
         {
             Release();
             base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>One notification card, drawn by <see cref="CardRenderer"/>.</summary>
+    internal sealed class CardWindow : LayeredForm
+    {
+        public CardModel Model;
+        public CardLayout Lay;
+        public int TargetY = int.MinValue;
+        public bool Leaving;
+        public double DismissAt;      // clock ms at which the card leaves by itself (0 = never)
+        public bool Hovered;
+        public DateTime PushDue = DateTime.MinValue;   // when to send it to the phone, if still showing
+        public bool Pushed;
+        public Action<CardWindow, int> ButtonClicked;
+        public Action<CardWindow> CloseClicked, BodyClicked;
+
+        readonly float k;
+        readonly Palette pal;
+        int hover = CardRenderer.HoverNone;
+
+        public CardWindow(CardModel model, Palette palette, float scale)
+        {
+            Model = model; pal = palette; k = scale;
+            Rerender();
+        }
+
+        public int BitmapHeight { get { return Lay.BitmapSize.Height; } }
+        public int SurfaceHeight { get { return Lay.Surface.Height; } }
+        public int Pad { get { return Lay.Pad; } }
+        public bool Interactive { get { return Model.Buttons != null && Model.Buttons.Length > 0; } }
+
+        public void SetModel(CardModel m) { Model = m; hover = CardRenderer.HoverNone; Rerender(); }
+
+        void Rerender()
+        {
+            CardLayout lay;
+            Bitmap b = CardRenderer.Render(Model, pal, k, hover, out lay);
+            Lay = lay;
+            SetBitmap(b);
+        }
+
+        int HitTest(int px, int py)
+        {
+            if (Lay == null) return CardRenderer.HoverNone;
+            if (Lay.Close.Contains(px, py)) return CardRenderer.HoverClose;
+            for (int i = 0; i < Lay.Buttons.Length; i++) if (Lay.Buttons[i].Contains(px, py)) return i;
+            return CardRenderer.HoverNone;
+        }
+
+        protected override bool HitSurface(int px, int py) { return Lay != null && Lay.Surface.Contains(px, py); }
+
+        protected override void OnPointerMove(int px, int py)
+        {
+            Hovered = true;
+            int h = HitTest(px, py);
+            Cursor = h == CardRenderer.HoverNone ? Cursors.Default : Cursors.Hand;
+            if (h != hover) { hover = h; Rerender(); Present(); }
+        }
+
+        protected override void OnPointerLeave()
+        {
+            Hovered = false;
+            if (hover != CardRenderer.HoverNone) { hover = CardRenderer.HoverNone; Rerender(); Present(); }
+        }
+
+        protected override void OnPointerUp(int px, int py)
+        {
+            int h = HitTest(px, py);
+            if (h == CardRenderer.HoverClose) { if (CloseClicked != null) CloseClicked(this); }
+            else if (h >= 0) { if (ButtonClicked != null) ButtonClicked(this, h); }
+            else if (BodyClicked != null) BodyClicked(this);
         }
     }
 }

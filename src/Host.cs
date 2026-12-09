@@ -38,6 +38,8 @@ namespace ClaudeIsland
         readonly System.Windows.Forms.Timer frame = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer slow = new System.Windows.Forms.Timer();
         Screen screen;
+        PillWindow pill;
+        bool pillLeaving;
         volatile bool stopping;
 
         public Host(Config config)
@@ -190,10 +192,51 @@ namespace ClaudeIsland
         /// <summary>Handles one hook payload (UI thread). Returns a Pending only for a card waiting on a click.</summary>
         public Pending OnEvent(Dictionary<string, object> e, bool wait, bool force)
         {
+            try { return OnEventCore(e, wait, force); }
+            finally { RefreshPill(); }
+        }
+
+        /// <summary>Maps a hook event to the session's state, which the pastille displays.</summary>
+        void UpdateState(string ev, SessionInfo s, Dictionary<string, object> e)
+        {
+            switch (ev)
+            {
+                case "SessionStart": SetState(s, SessionState.Idle); break;
+                case "UserPromptSubmit":
+                case "PostToolUse":
+                case "PostToolUseFailure":
+                case "ElicitationResult": SetState(s, SessionState.Working); break;
+                case "PermissionRequest":
+                case "Elicitation": SetState(s, SessionState.NeedsYou); break;
+                case "Stop": SetState(s, SessionState.Done); break;
+                case "StopFailure": SetState(s, SessionState.Error); break;
+                case "Notification":
+                    switch (Json.Str(e, "notification_type"))
+                    {
+                        case "permission_prompt":
+                        case "elicitation_dialog":
+                        case "elicitation_url_dialog":
+                        case "agent_needs_input": SetState(s, SessionState.NeedsYou); break;
+                        case "idle_prompt": if (s.State != SessionState.NeedsYou) SetState(s, SessionState.Waiting); break;
+                    }
+                    break;
+            }
+        }
+
+        static void SetState(SessionInfo s, SessionState st)
+        {
+            if (s.State == st) return;
+            s.State = st;
+            s.StateSince = DateTime.UtcNow;
+        }
+
+        Pending OnEventCore(Dictionary<string, object> e, bool wait, bool force)
+        {
             if (e == null) return null;
             string ev = Json.Str(e, "hook_event_name") ?? "";
             SessionInfo s = Touch(e);
             LogEvent(ev, s, e);
+            UpdateState(ev, s, e);
 
             switch (ev)
             {
@@ -545,10 +588,11 @@ namespace ClaudeIsland
                 SetupCallbacks(w);
                 Restack(false);
                 w.Present();
+                SchedulePush(w);
                 return w;
             }
 
-            if (cards.Count == 0 || screen == null) screen = Screen.FromPoint(Cursor.Position);
+            if (screen == null || (cards.Count == 0 && !PillVisible)) screen = Screen.FromPoint(Cursor.Position);
             w = new CardWindow(m, pal, k);
             SetupCallbacks(w);
             w.DismissAt = m.TtlMs > 0 ? now + m.TtlMs : 0;
@@ -573,7 +617,34 @@ namespace ClaudeIsland
             w.Present();
             w.ShowNoActivate();
             if (!frame.Enabled) frame.Start();
+            SchedulePush(w);
             return w;
+        }
+
+        // ---------- phone / watch (ntfy) ----------
+
+        /// <summary>Decide when a card also goes to the phone: at once when you are away or ntfyAlways is on,
+        /// after ntfyDelaySec when it needs you and is still unanswered, otherwise not at all.</summary>
+        void SchedulePush(CardWindow w)
+        {
+            if (!Push.Enabled(cfg) || w.Pushed || w.Leaving) return;
+            CardKind kind = w.Model.Kind;
+            if (kind == CardKind.Info) return;
+            bool away = Native.IdleSeconds() >= cfg.NtfyIdleSec;
+            if (cfg.NtfyAlways || away) w.PushDue = DateTime.UtcNow;
+            else if (KindInfo.NeedsYou(kind)) w.PushDue = DateTime.UtcNow.AddSeconds(cfg.NtfyDelaySec);
+            else w.PushDue = DateTime.MinValue;
+            if (w.PushDue != DateTime.MinValue && w.PushDue <= DateTime.UtcNow) DoPush(w);
+        }
+
+        void DoPush(CardWindow w)
+        {
+            w.PushDue = DateTime.MinValue;
+            if (w.Pushed) return;
+            w.Pushed = true;
+            string title, message; int priority; string[] tags;
+            Push.Describe(cfg, w.Model, out title, out message, out priority, out tags);
+            Push.SendAsync(cfg, title, message, priority, tags);
         }
 
         void SetupCallbacks(CardWindow w)
@@ -613,7 +684,8 @@ namespace ClaudeIsland
                 if (na != nb) return na.CompareTo(nb);
                 return b.Model.Created.CompareTo(a.Model.Created);
             });
-            int y = wa.Top + (int)Math.Round(12 * k);
+            // The pastille, when shown, takes the very top; cards stack below it.
+            int y = wa.Top + (int)Math.Round((PillVisible ? 8 + PillRenderer.CollapsedH + 10 : 12) * k);
             int gap = (int)Math.Round(8 * k);
             foreach (CardWindow c in order)
             {
@@ -636,6 +708,7 @@ namespace ClaudeIsland
             if (c.Leaving) return;
             double now = Now;
             c.Leaving = true;
+            c.PushDue = DateTime.MinValue;                                                  // answered in time: no phone push
             c.AAnim = new Anim(c.Alpha, 0, now, 167, Curve.Linear);                         // always fade out
             c.YAnim = new Anim(c.Y, c.Y - 14 * k, now, Motion(167), Curve.Exit);            // Fluent "Soft Out"
             Pending p;
@@ -654,6 +727,12 @@ namespace ClaudeIsland
                 p.Result = result;
                 p.Signal.Set();
                 pendings.Remove(c);
+            }
+            SessionInfo si;
+            if ((result == "allow" || result == "deny") && sessions.TryGetValue(c.Model.SessionId ?? "", out si) && si.State == SessionState.NeedsYou)
+            {
+                SetState(si, SessionState.Working);
+                RefreshPill();
             }
             Retire(c);
         }
@@ -727,12 +806,31 @@ namespace ClaudeIsland
                 }
                 any = true;
             }
-            if (!any && cards.Count == 0) { frame.Stop(); screen = null; }
+            if (pill != null)
+            {
+                bool animating = false;
+                if (pill.YAnim != null) { pill.Y = (int)Math.Round(pill.YAnim.At(now)); if (pill.YAnim.Done(now)) pill.YAnim = null; else animating = true; }
+                if (pill.AAnim != null) { pill.Alpha = pill.AAnim.At(now); if (pill.AAnim.Done(now)) { pill.Alpha = pill.AAnim.To; pill.AAnim = null; } else animating = true; }
+                pill.Present();
+                if (pillLeaving && pill.AAnim == null)
+                {
+                    pill.HideWindow(); pill.Dispose(); pill = null; pillLeaving = false;
+                }
+                else if (animating) any = true;
+            }
+            if (!any && cards.Count == 0 && pill == null) { frame.Stop(); screen = null; }
+            else if (!any && cards.Count == 0 && !pillLeaving) frame.Stop();
         }
 
-        /// <summary>Once a second: notice that a session moved on without telling us (answered in the terminal).</summary>
+        /// <summary>Once a second: send overdue phone pushes, refresh the open list, and notice that a session
+        /// moved on without telling us (answered in the terminal).</summary>
         void SlowTick()
         {
+            DateTime utc = DateTime.UtcNow;
+            foreach (CardWindow c in new List<CardWindow>(cards))
+                if (!c.Leaving && !c.Pushed && c.PushDue != DateTime.MinValue && utc >= c.PushDue) DoPush(c);
+            if (pill != null && pill.Expanded && !pillLeaving) RefreshPill();
+
             if (!cfg.DismissOnProgress) return;
             foreach (CardWindow c in new List<CardWindow>(cards))
             {
@@ -764,11 +862,13 @@ namespace ClaudeIsland
         }
 
         /// <summary>Best effort: bring forward a window whose title mentions the project folder.</summary>
-        void JumpToSession(CardModel m)
+        void JumpToSession(CardModel m) { JumpToProject(m.Project); }
+
+        void JumpToProject(string project)
         {
             try
             {
-                string name = m.Project;
+                string name = project;
                 int hash = name == null ? -1 : name.LastIndexOf(" #", StringComparison.Ordinal);
                 if (hash > 0) name = name.Substring(0, hash);
                 IntPtr self = Handle;
@@ -785,7 +885,118 @@ namespace ClaudeIsland
             catch (Exception) { }
         }
 
+        // =====================================================================
+        //  The pastille
+        // =====================================================================
+
+        bool PillVisible { get { return pill != null && !pillLeaving; } }
+
+        static int Rank(SessionState s)
+        {
+            switch (s)
+            {
+                case SessionState.NeedsYou: return 0;
+                case SessionState.Error: return 1;
+                case SessionState.Waiting: return 2;
+                case SessionState.Working: return 3;
+                case SessionState.Done: return 4;
+                default: return 5;
+            }
+        }
+
+        /// <summary>Sessions to list, most urgent first. A "working" session silent for 30 minutes is shown idle.</summary>
+        public List<PillItem> BuildItems()
+        {
+            List<PillItem> list = new List<PillItem>();
+            DateTime now = DateTime.UtcNow;
+            foreach (SessionInfo s in sessions.Values)
+            {
+                if ((now - s.LastSeen).TotalHours > 6) continue;
+                PillItem it = new PillItem();
+                it.SessionId = s.Id; it.Project = DisplayName(s); it.Branch = s.Branch; it.Cwd = s.Cwd;
+                it.State = s.State; it.Since = s.StateSince;
+                if (it.State == SessionState.Working && (now - s.LastSeen).TotalMinutes > 30) { it.State = SessionState.Idle; it.Since = s.LastSeen; }
+                list.Add(it);
+            }
+            list.Sort(delegate (PillItem a, PillItem b)
+            {
+                int r = Rank(a.State).CompareTo(Rank(b.State));
+                return r != 0 ? r : b.Since.CompareTo(a.Since);
+            });
+            return list;
+        }
+
+        int PillX(PillWindow p)
+        {
+            Rectangle wa = screen.WorkingArea;
+            int margin = (int)Math.Round(16 * k);
+            if (string.Equals(cfg.Anchor, "top-right", StringComparison.OrdinalIgnoreCase))
+                return wa.Right - margin - p.SurfaceWidth - p.Pad;
+            return wa.Left + (wa.Width - p.BitmapSize.Width) / 2;
+        }
+
+        int PillTargetY() { return screen.WorkingArea.Top + (int)Math.Round(8 * k) - pill.Pad; }
+
+        /// <summary>Create, update or retire the pastille so it matches the sessions we know.</summary>
+        void RefreshPill()
+        {
+            if (stopping) return;
+            List<PillItem> items = BuildItems();
+            bool want = cfg.Pill && items.Count > 0;
+            if (!want)
+            {
+                if (pill != null && !pillLeaving) RetirePill();
+                return;
+            }
+            if (pill == null || pillLeaving)
+            {
+                if (pill != null) { pill.HideWindow(); pill.Dispose(); pill = null; }
+                pillLeaving = false;
+                if (screen == null || cards.Count == 0) screen = Screen.FromPoint(Cursor.Position);
+                pill = new PillWindow(Palette.Resolve(cfg.Theme), k);
+                pill.RowClicked = delegate (PillItem it) { JumpToProject(it.Project); };
+                pill.Changed = delegate
+                {
+                    if (pill == null) return;
+                    pill.X = PillX(pill);
+                    pill.Y = pill.TargetY;
+                    pill.Present();
+                };
+                pill.SetItems(items);
+                double now = Now;
+                pill.TargetY = PillTargetY();
+                pill.X = PillX(pill);
+                pill.Y = screen.WorkingArea.Top - pill.BitmapSize.Height;     // start above the screen
+                pill.Alpha = 0;
+                pill.AAnim = new Anim(0, 255, now, 83, Curve.Linear);
+                pill.YAnim = new Anim(pill.Y, pill.TargetY, now, Motion(333), Curve.Enter);
+                pill.Present();
+                pill.ShowNoActivate();
+                if (!frame.Enabled) frame.Start();
+                Restack(false);                                                // cards move down to make room
+                return;
+            }
+            pill.SetItems(items);
+            pill.X = PillX(pill);
+            if (pill.YAnim == null) pill.Y = pill.TargetY;
+            pill.Present();
+        }
+
+        void RetirePill()
+        {
+            if (pill == null || pillLeaving) return;
+            double now = Now;
+            pillLeaving = true;
+            pill.AAnim = new Anim(pill.Alpha, 0, now, 167, Curve.Linear);
+            pill.YAnim = new Anim(pill.Y, pill.Y - 10 * k, now, Motion(167), Curve.Exit);
+            Restack(false);                                                    // cards slide back up
+            if (!frame.Enabled) frame.Start();
+        }
+
         // ---------- test hooks ----------
+
+        public bool PillShown { get { return PillVisible; } }
+        public List<PillItem> PillItems { get { return pill == null ? new List<PillItem>() : pill.Items; } }
 
         /// <summary>Answers the card at the top of the stack that is waiting for a click (hotkeys and tests).</summary>
         public bool ResolveFirstPending(string result)
