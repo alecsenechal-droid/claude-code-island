@@ -1,0 +1,135 @@
+# Claude Code Island
+
+[![CI](https://github.com/alecsenechal-droid/claude-code-island/actions/workflows/ci.yml/badge.svg)](https://github.com/alecsenechal-droid/claude-code-island/actions/workflows/ci.yml)
+[![Licence : MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+
+**English: [README.md](README.md)**
+
+Des notifications pour [Claude Code](https://code.claude.com) qui disent **quelle session** a besoin de vous et **ce qu'elle demande**, sous forme d'une petite carte au style Windows 11 qui descend du haut de l'écran, au lieu d'une notification générique en bas à droite.
+
+<p align="center">
+  <img src="docs/preview-dark-fr.png" alt="Cinq cartes d'exemple en thème sombre : autorisation avec Autoriser/Refuser, question, plan, tâche terminée et erreur" width="49%">
+  <img src="docs/preview-light-fr.png" alt="Les mêmes cartes en thème clair" width="49%">
+</p>
+
+> Projet communautaire non officiel. Non affilié à Anthropic ni à Microsoft.
+
+## Pourquoi
+
+Quand Claude Code travaille en arrière-plan, la notification intégrée dit peu : *« Claude needs your permission »*. Avec trois sessions ouvertes, impossible de savoir laquelle ni pourquoi. Cet outil affiche :
+
+| Ce que vous voyez | Source |
+|---|---|
+| **Dossier du projet + branche git** et une initiale colorée, pour reconnaître chaque session d'un coup d'œil | `cwd` de l'événement |
+| **Ce que Claude veut exécuter** (`Bash` : `npm test`, `Edit` : `src/app.ts`…) | `PermissionRequest` |
+| **La question et ses choix** | `PermissionRequest` pour `AskUserQuestion` |
+| **Le plan** à approuver | `PermissionRequest` pour `ExitPlanMode` |
+| **Terminé**, avec les premières lignes du dernier message | `Stop` |
+| **Arrêté sur une erreur** | `StopFailure` |
+| **En attente de votre réponse**, questions de serveurs MCP, connexion | `Notification`, `Elicitation` |
+| Le **titre** de la session ou son premier prompt, pour distinguer deux sessions dans le même dossier | `SessionStart`, `UserPromptSubmit` |
+
+Les cartes qui demandent une action restent affichées jusqu'à ce que vous répondiez ; les autres s'effacent seules. Une carte disparaît dès que vous répondez dans le terminal.
+
+### Design
+
+Construit à partir des lignes directrices Windows 11 / Fluent de Microsoft, pas d'un clone de macOS : coins de 8 px sur la carte et 4 px sur les contrôles, Segoe UI Variable, couleurs d'état de la palette Fluent (information / succès / critique) **avec un pictogramme différent par état**, pour que la couleur ne soit jamais le seul signal, couleur d'accentuation de Windows sur le bouton principal, thème clair/sombre selon Windows, thèmes à contraste élevé respectés, et animations aux courbes Fluent (entrée de 333 ms, sortie de 167 ms avec fondu, 250 ms quand les cartes se réorganisent). Si les effets d'animation sont désactivés dans Windows, les cartes apparaissent sans mouvement. Une carte ne prend jamais le focus clavier et les clics traversent l'ombre transparente.
+
+## Installation
+
+Prérequis : Windows 10 ou 11, Claude Code. Rien d'autre : pas de droits administrateur, pas de SDK. L'outil se compile lui-même avec le compilateur C# fourni avec Windows (environ 3 secondes).
+
+### Avec Claude Code (recommandé)
+
+Collez ceci à Claude :
+
+> Installe claude-code-island depuis https://github.com/alecsenechal-droid/claude-code-island en suivant son CLAUDE.md.
+
+### Ou à la main
+
+```powershell
+irm https://raw.githubusercontent.com/alecsenechal-droid/claude-code-island/main/install.ps1 | iex
+```
+
+Le script télécharge ce dépôt, le compile dans `~\.claude-code-island`, sauvegarde puis modifie `~\.claude\settings.json` pour ajouter les hooks, et joue une courte démo. Lisez [`install.ps1`](install.ps1) avant si vous voulez : il est court.
+
+**Dernière étape (à faire vous-même) :** Claude et Claude Code ont leurs propres notifications Windows, et les hooks ne peuvent pas les supprimer. Pour ne pas voir chaque alerte en double, désactivez-les dans *Paramètres > Système > Notifications* (`start ms-settings:notifications`).
+
+## Utilisation
+
+Rien à lancer. Claude Code exécute une minuscule commande (`cci.exe hook`, ~60 ms) à chaque événement ; la première démarre un processus en arrière-plan (`cci-island.exe`) qui dessine les cartes. Pour l'essayer :
+
+```powershell
+~\.claude-code-island\cci.exe demo
+```
+
+| Action | Résultat |
+|---|---|
+| Cliquer sur une carte | Met au premier plan la fenêtre dont le titre contient le dossier du projet (au mieux) |
+| Cliquer sur le **x** | La ferme |
+| `Ctrl+Alt+X` | Ferme toutes les cartes |
+| Survol | Met en pause le compte à rebours d'effacement |
+
+### Autoriser / Refuser depuis la carte (expérimental, désactivé par défaut)
+
+Mettez `"interactive": true` dans la configuration : les cartes d'autorisation reçoivent des boutons **Autoriser** / **Refuser** (`Ctrl+Alt+Y` / `Ctrl+Alt+N`). La réponse repart par le hook `PermissionRequest` de Claude Code. Sans action pendant 20 secondes, ou si vous fermez la carte, Claude Code affiche sa demande habituelle : impossible de rester bloqué. La documentation ne précise pas qu'un hook `PermissionRequest` bloquant peut attendre un clic, d'où le mot *expérimental*. Essai : `cci.exe demo --interactive`.
+
+## Configuration
+
+Fichier facultatif `~\.claude-code-island\config.json` ; toutes les clés sont facultatives. Redémarrez l'île après modification (`cci.exe quit` ; elle repart seule au prochain événement).
+
+| Clé | Défaut | Rôle |
+|---|---|---|
+| `anchor` | `"top-center"` | `"top-center"` ou `"top-right"` |
+| `interactive` | `false` | Boutons Autoriser / Refuser sur les cartes d'autorisation |
+| `interactiveTimeoutSec` | `20` | Attente d'un clic, puis retour à la demande de Claude Code (3 à 120) |
+| `maxVisible` | `5` | Taille de la pile (1 à 10) ; la plus ancienne carte passive part en premier |
+| `ttlDoneSec` / `ttlWaitingSec` / `ttlInfoSec` / `ttlErrorSec` | `8` / `15` / `6` / `20` | Secondes avant l'effacement d'une carte passive |
+| `dismissOnProgress` | `true` | Retire une carte d'autorisation quand la transcription montre que la session a avancé |
+| `hotkeys` | `true` | `Ctrl+Alt+Y` / `N` / `X` |
+| `theme` | `"auto"` | `"auto"`, `"light"` ou `"dark"` |
+| `language` | `"auto"` | `"auto"`, `"en"` ou `"fr"` |
+| `logEvents` | `false` | Journalise aussi le contenu des événements (par défaut : seulement leurs noms) |
+
+## Fonctionnement
+
+```
+Claude Code ──hook (JSON sur stdin)──> cci.exe hook ──tube nommé──> cci-island.exe ──> cartes
+                                       (~60 ms, async)   (compte courant seulement)   (fenêtres en couches, GDI+)
+```
+
+* Un seul code C#, compilé deux fois : `cci.exe` (console : client de hook et CLI) et `cci-island.exe` (même code, sans fenêtre console : l'île en arrière-plan).
+* Les hooks sont inscrits dans le fichier de réglages utilisateur en forme exec (`command` + `args`), en `async` sauf `PermissionRequest`.
+* Le tube est réservé à votre compte Windows. L'île ne fait aucun appel réseau.
+
+## Confidentialité
+
+Tout reste sur votre machine. Par défaut, `~\.claude-code-island\events.log` ne contient que l'heure, le nom de l'événement, un court identifiant de session et le nom de l'outil (512 Ko maximum). Le texte des commandes n'y figure que si vous activez `logEvents`.
+
+## Dépannage
+
+```powershell
+~\.claude-code-island\cci.exe doctor
+```
+
+affiche la version, l'état de l'île, le nombre de hooks inscrits et les derniers événements. Joignez ce résultat à vos rapports de bug.
+
+* **Aucune carte :** vérifiez que `doctor` indique `11/11`, puis lancez `cci.exe demo`. Si la démo marche mais pas les événements de Claude Code, tapez `/hooks` dans Claude Code pour voir si les entrées sont chargées.
+* **Deux notifications par événement :** désactivez Claude dans *Paramètres > Système > Notifications*.
+* **Tout désinstaller :** `~\.claude-code-island\uninstall.ps1` (ou [`uninstall.ps1`](uninstall.ps1) depuis une copie du dépôt). Seules ses propres entrées sont retirées, après sauvegarde.
+
+## Ce qui est vérifié, et ce qui ne l'est pas
+
+L'honnêteté compte plus qu'un README parfait :
+
+* **Vérifié :** les 54 contrôles intégrés (`cci.exe selftest`, exécutés en CI) envoient à la vraie île des événements réalistes construits d'après les schémas documentés de Claude Code : création des cartes, remplacement plutôt que doublons, règles de fermeture, distinction des sessions, limite de pile, aller-retour Autoriser/Refuser, fusion et retrait des réglages sans toucher à vos autres hooks, rendu de 100 à 200 % en thème clair et sombre.
+* **Pas encore vérifié sur de vraies sessions :** que `AskUserQuestion` et `ExitPlanMode` atteignent les hooks `PermissionRequest` dans toutes les versions ; que les hooks se déclenchent pareil dans l'application de bureau Claude que dans la CLI ; qu'un hook `PermissionRequest` bloquant peut attendre un clic (d'où l'option *interactive* à activer soi-même) ; que `session_title` est fourni quand vous renommez une session. Si l'un de ces points ne tient pas, l'île se replie proprement (carte `Notification` simple, premier prompt comme étiquette). Les retours d'usage réel sont les bienvenus.
+
+## Contribuer
+
+Issues et pull requests bienvenues : voir [CONTRIBUTING.md](CONTRIBUTING.md). Assistants IA : voir [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md). Failles de sécurité : [SECURITY.md](SECURITY.md).
+
+## Licence
+
+[MIT](LICENSE)

@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to a commit SHA (v4); Dependabot keeps them current.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Full test run (ASCII check, parse, build, selftest, previews, installer round trip)
+        shell: powershell
+        run: ./tests/run.ps1
+
+      - name: Render previews (dark + light, English + French)
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\previews" | Out-Null
+          ./bin/cci.exe dump --out "$env:RUNNER_TEMP\previews"
+          ./bin/cci.exe dump --out "$env:RUNNER_TEMP\previews" --lang fr
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: previews
+          path: ${{ runner.temp }}\previews\*.png

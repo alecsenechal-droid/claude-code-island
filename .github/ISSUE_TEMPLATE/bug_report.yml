@@ -1,0 +1,39 @@
+name: Bug report
+description: Something looks wrong or does not appear.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you see instead? A screenshot helps.
+    validations:
+      required: true
+  - type: dropdown
+    id: event
+    attributes:
+      label: Which Claude Code moment?
+      options:
+        - Permission request
+        - Question (AskUserQuestion)
+        - Plan approval
+        - Task finished / waiting for input
+        - Other / not sure
+    validations:
+      required: true
+  - type: textarea
+    id: debug
+    attributes:
+      label: Debug output
+      description: Paste the output of `claude-code-island doctor` (see the README).
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Windows and Claude Code versions
+      placeholder: "Windows 11 24H2, Claude Code 2.x"
+    validations:
+      required: false
