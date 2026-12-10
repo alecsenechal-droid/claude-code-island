@@ -955,6 +955,7 @@ namespace ClaudeIsland
                 if (screen == null || cards.Count == 0) screen = Screen.FromPoint(Cursor.Position);
                 pill = new PillWindow(Palette.Resolve(cfg.Theme), k);
                 pill.RowClicked = delegate (PillItem it) { JumpToProject(it.Project); };
+                pill.HideClicked = delegate { HidePill(); };
                 pill.Changed = delegate
                 {
                     if (pill == null) return;
@@ -980,6 +981,15 @@ namespace ClaudeIsland
             pill.X = PillX(pill);
             if (pill.YAnim == null) pill.Y = pill.TargetY;
             pill.Present();
+        }
+
+        /// <summary>The "Hide" button: turn the pastille off for good ("pill": false in config.json). `cci pill on` brings it back.</summary>
+        public void HidePill()
+        {
+            cfg.Pill = false;
+            string err;
+            Config.SetKey("pill", false, out err);          // if saving fails the pastille is only hidden until the island restarts
+            RefreshPill();
         }
 
         void RetirePill()

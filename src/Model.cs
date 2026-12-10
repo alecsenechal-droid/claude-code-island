@@ -117,6 +117,27 @@ namespace ClaudeIsland
         public static string FilePath { get { return Path.Combine(Dir, "config.json"); } }
         public static string LogPath { get { return Path.Combine(Dir, "events.log"); } }
 
+        /// <summary>Sets one key in config.json and keeps every other key. Refuses to touch a file that is not valid JSON.</summary>
+        public static bool SetKey(string key, object value, out string error)
+        {
+            error = null;
+            try
+            {
+                Dictionary<string, object> d = null;
+                if (File.Exists(FilePath)) d = Json.ParseObject(File.ReadAllText(FilePath));
+                if (d == null)
+                {
+                    if (File.Exists(FilePath)) { error = FilePath + " is not valid JSON; fix or delete it first."; return false; }
+                    d = new Dictionary<string, object>();
+                }
+                d[key] = value;
+                Directory.CreateDirectory(Dir);
+                File.WriteAllText(FilePath, Json.Pretty(d), new System.Text.UTF8Encoding(false));
+                return true;
+            }
+            catch (Exception ex) { error = ex.Message; return false; }
+        }
+
         public static Config Load()
         {
             Config c = new Config();

@@ -13,6 +13,7 @@ namespace ClaudeIsland
         public int Pad;
         public Rectangle Surface;
         public Rectangle[] Rows = new Rectangle[0];
+        public Rectangle Close;          // the "Hide" button of the open list
         public Size BitmapSize;
     }
 
@@ -72,6 +73,11 @@ namespace ClaudeIsland
 
         public static Bitmap Render(List<PillItem> items, Palette p, float k, bool expanded, int hoverRow, out PillLayout lay)
         {
+            return Render(items, p, k, expanded, hoverRow, false, out lay);
+        }
+
+        public static Bitmap Render(List<PillItem> items, Palette p, float k, bool expanded, int hoverRow, bool hoverClose, out PillLayout lay)
+        {
             lay = new PillLayout();
             int pad = (int)Math.Round(16 * k);
             using (Font name13 = Fonts.Strong(13 * k))
@@ -111,7 +117,7 @@ namespace ClaudeIsland
                 if (expanded)
                 {
                     W = Math.Max(340 * k, collapsedW);
-                    H = 8 * k * 2 + rows * rowH + (footer != null ? 22 * k : 0);
+                    H = 8 * k + rows * rowH + 34 * k;
                     rad = 8 * k;
                 }
                 else
@@ -209,9 +215,30 @@ namespace ClaudeIsland
                                 g.DrawString(right, cap12, cb, new RectangleF(r.Right - 10 * k - rightW, r.Y, rightW, rowH), rf);
                             }
                         }
+                        // Footer: "+N more" on the left, a "Hide" button on the right (turns the pastille off).
+                        string hideText = Strings.T("pill_hide");
+                        float hideW = Measure(mg, hideText, cap12).Width + 2;
+                        float btnW = 36 * k + hideW;
+                        float fy = S.Y + 8 * k + rows * rowH + 2 * k;
+                        RectangleF cr = new RectangleF(S.Right - 8 * k - btnW, fy, btnW, 26 * k);
+                        lay.Close = Rectangle.Round(cr);
+                        if (hoverClose)
+                            using (GraphicsPath hp = Gfx.Round(cr, 4 * k))
+                            using (SolidBrush hb = new SolidBrush(p.BtnHover))
+                                g.FillPath(hb, hp);
+                        Color hc = hoverClose ? p.Text : p.Muted;
+                        float ix = cr.X + 10 * k + 5 * k, iy = cr.Y + cr.Height / 2, ih = 3.2f * k;
+                        using (Pen xp = new Pen(hc, 1.5f * k))
+                        {
+                            xp.StartCap = LineCap.Round; xp.EndCap = LineCap.Round;
+                            g.DrawLine(xp, ix - ih, iy - ih, ix + ih, iy + ih);
+                            g.DrawLine(xp, ix - ih, iy + ih, ix + ih, iy - ih);
+                        }
+                        using (SolidBrush hbr = new SolidBrush(hc))
+                            g.DrawString(hideText, cap12, hbr, new RectangleF(cr.X + 26 * k, cr.Y, hideW, cr.Height), sf);
                         if (footer != null)
                             using (SolidBrush mb = new SolidBrush(p.Muted))
-                                g.DrawString(footer, cap12, mb, new RectangleF(S.X + 14 * k, S.Bottom - 24 * k, W - 28 * k, 20 * k), sf);
+                                g.DrawString(footer, cap12, mb, new RectangleF(S.X + 14 * k, fy, Math.Max(20 * k, cr.X - S.X - 14 * k), cr.Height), sf);
                     }
                 }
                 return bmp;
@@ -262,12 +289,14 @@ namespace ClaudeIsland
         public int TargetY;
         public Action<PillItem> RowClicked;
         public Action Changed;       // size changed (hover): the host re-places and re-presents
+        public Action HideClicked;   // the "Hide" button was clicked
         public PillLayout Lay;
         public List<PillItem> Items = new List<PillItem>();
 
         readonly Palette pal;
         readonly float k;
         int hoverRow = -1;
+        bool hoverClose;
 
         public PillWindow(Palette palette, float scale)
         {
@@ -280,7 +309,7 @@ namespace ClaudeIsland
         void Rerender()
         {
             PillLayout lay;
-            Bitmap b = PillRenderer.Render(Items, pal, k, Expanded, hoverRow, out lay);
+            Bitmap b = PillRenderer.Render(Items, pal, k, Expanded, hoverRow, hoverClose, out lay);
             Lay = lay;
             SetBitmap(b);
         }
@@ -302,26 +331,32 @@ namespace ClaudeIsland
         {
             if (!Expanded && Items.Count > 0)
             {
-                Expanded = true; hoverRow = -1;
+                Expanded = true; hoverRow = -1; hoverClose = false;
                 Rerender(); RaiseTopmost();
                 if (Changed != null) Changed();
                 return;
             }
             int row = RowAt(px, py);
-            Cursor = row >= 0 ? Cursors.Hand : Cursors.Default;
-            if (row != hoverRow) { hoverRow = row; Rerender(); Present(); }
+            bool hc = Expanded && Lay != null && Lay.Close.Contains(px, py);
+            Cursor = row >= 0 || hc ? Cursors.Hand : Cursors.Default;
+            if (row != hoverRow || hc != hoverClose) { hoverRow = row; hoverClose = hc; Rerender(); Present(); }
         }
 
         protected override void OnPointerLeave()
         {
             if (!Expanded) return;
-            Expanded = false; hoverRow = -1;
+            Expanded = false; hoverRow = -1; hoverClose = false;
             Rerender();
             if (Changed != null) Changed();
         }
 
         protected override void OnPointerUp(int px, int py)
         {
+            if (Expanded && Lay != null && Lay.Close.Contains(px, py))
+            {
+                if (HideClicked != null) HideClicked();
+                return;
+            }
             int row = RowAt(px, py);
             if (row >= 0 && row < Items.Count && RowClicked != null) RowClicked(Items[row]);
         }

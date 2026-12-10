@@ -274,7 +274,7 @@ namespace ClaudeIsland
                 using (Bitmap pb = PillRenderer.Render(items, Palette.Resolve(theme), 1.25f, open, -1, out pl))
                 {
                     bool ok = new Rectangle(Point.Empty, pb.Size).Contains(pl.Surface) && pb.GetPixel(0, 0).A == 0;
-                    if (open) ok = ok && pl.Rows.Length == items.Count;
+                    if (open) ok = ok && pl.Rows.Length == items.Count && pl.Close.Width > 0 && pl.Surface.Contains(pl.Close);
                     Check(ok, "pastille renders " + (open ? "open" : "collapsed") + " (" + theme + ")");
                 }
             }
@@ -359,6 +359,20 @@ namespace ClaudeIsland
             Send(Ev("SessionEnd", s1, cwd));
             Send(Ev("SessionEnd", s2, cwd));
             Check(WaitFor(delegate { return !host.PillShown; }, 3000), "pastille goes away when no session is left");
+            Settles(0);
+
+            // The Hide button turns the pastille off and remembers it in config.json.
+            Send(Ev("UserPromptSubmit", s1, cwd, "prompt", "hide me"));
+            Check(WaitFor(delegate { return host.PillShown; }, 3000), "pastille is back for the hide test");
+            OnUi<bool>(delegate { host.HidePill(); return true; });
+            Check(WaitFor(delegate { return !host.PillShown; }, 3000), "Hide turns the pastille off");
+            Dictionary<string, object> saved = Json.ParseObject(File.ReadAllText(Config.FilePath));
+            Check(saved != null && !Json.Bool(saved, "pill", true), "Hide is saved as pill=false in config.json");
+            Send(Ev("PostToolUse", s1, cwd, "tool_name", "Bash", "tool_input", Dict("command", "echo x")));
+            Thread.Sleep(300);
+            Check(!host.PillShown, "a hidden pastille stays hidden on new events");
+            cfgRef.Pill = true;
+            Send(Ev("SessionEnd", s1, cwd));
             Settles(0);
 
             // Phone / watch channel against a local fake ntfy server.

@@ -75,7 +75,7 @@ Nothing to launch. Claude Code runs a tiny hook command (`cci.exe hook`, ~60 ms)
 
 ### The pastille: every session at a glance
 
-A slim pill sits at the top of the screen as soon as Claude Code has told the island about a session. It shows one glyph and name per session, most urgent first: a ringed dot **needs you**, a check is **done**, an open ring is **working**, a cross is an **error**, two bars mean **waiting for your next message**. Hover it to open the full list with each session's state and how long ago it changed; click a row to jump to that session's window. Cards stack just below it. Turn it off with `"pill": false`.
+A slim pill sits at the top of the screen as soon as Claude Code has told the island about a session. It shows one glyph and name per session, most urgent first: a ringed dot **needs you**, a check is **done**, an open ring is **working**, a cross is an **error**, two bars mean **waiting for your next message**. Hover it to open the full list with each session's state and how long ago it changed; click a row to jump to that session's window. Cards stack just below it. To get rid of it, open the list and click **x Hide** (it stays off), or run `cci.exe pill off`; `cci.exe pill on` brings it back (same as `"pill": true` in `config.json`).
 
 <p align="center">
   <img src="docs/preview-pill-dark.png" alt="The pastille collapsed and open, dark theme" width="49%">
@@ -159,7 +159,7 @@ prints the version, whether the island runs, how many hooks are registered and t
 
 Honesty matters more than a clean README:
 
-* **Verified:** the 78 built-in checks (`cci.exe selftest`, run in CI) feed the real island realistic hook payloads built from Claude Code's documented schemas: card creation, replacement instead of duplicates, dismissal rules, session disambiguation, pastille states, stack limit, Allow/Deny round trip, settings merge and uninstall that keep your other hooks, rendering at 100 to 200 % scaling in both themes. The ntfy channel is tested against a local fake server: payload, titles-only privacy default, "answered in time means no push", and the unanswered delay.
+* **Verified:** the 82 built-in checks (`cci.exe selftest`, run in CI) feed the real island realistic hook payloads built from Claude Code's documented schemas: card creation, replacement instead of duplicates, dismissal rules, session disambiguation, pastille states, stack limit, Allow/Deny round trip, settings merge and uninstall that keep your other hooks, rendering at 100 to 200 % scaling in both themes. The ntfy channel is tested against a local fake server: payload, titles-only privacy default, "answered in time means no push", and the unanswered delay.
 * **Not verified by the author:** the last hop to the phone and watch (ntfy.sh to the iPhone app to the Apple Watch). It relies on ntfy's iOS app and on the watch mirroring iPhone alerts; run `cci.exe notify-test` to check it on your own devices.
 * **Not yet verified against live sessions:** that `AskUserQuestion` and `ExitPlanMode` reach `PermissionRequest` hooks in every Claude Code version; that hooks fire the same way in the Claude desktop app as in the CLI; that a blocking `PermissionRequest` hook may wait for a click (hence *interactive* being opt-in); that `session_title` is provided when you rename a session. When one of these does not hold the island degrades gracefully (falls back to the plain `Notification` card, or the first prompt as label). Reports from real use are very welcome.
 

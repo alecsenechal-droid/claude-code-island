@@ -48,7 +48,8 @@ namespace ClaudeIsland
             { "t_now", "now" },
             { "t_min", "min" },
             { "t_h", "h" },
-            { "pill_more", "more" }
+            { "pill_more", "more" },
+            { "pill_hide", "Hide" }
         };
 
         static readonly Dictionary<string, string> Fr = new Dictionary<string, string>
@@ -90,7 +91,8 @@ namespace ClaudeIsland
             { "t_now", "maintenant" },
             { "t_min", "min" },
             { "t_h", "h" },
-            { "pill_more", "autres" }
+            { "pill_more", "autres" },
+            { "pill_hide", "Masquer" }
         };
 
         public static void Init(string setting)

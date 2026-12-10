@@ -56,6 +56,7 @@ namespace ClaudeIsland
                     case "uninstall-hooks": return HookSetup.Uninstall(Opt(args, "--settings", HookSetup.DefaultSettingsPath()), Console.Out);
                     case "notify-setup": return NotifySetup(args);
                     case "notify-test": return NotifyTest();
+                    case "pill": return PillCmd(args);
                     case "selftest": return Selftest.Run();
                     case "version": case "--version": case "-v": Console.WriteLine("claude-code-island " + Version); return 0;
                     default: Usage(); return mode.Length == 0 || mode == "help" || mode == "--help" || mode == "-h" ? 0 : 2;
@@ -78,6 +79,7 @@ namespace ClaudeIsland
             Console.WriteLine("  cci demo [--interactive]                play a few example notifications");
             Console.WriteLine("  cci notify-setup [--topic <t>] [--server <url>]  send alerts to your phone and watch through ntfy");
             Console.WriteLine("  cci notify-test                         send a test alert now");
+            Console.WriteLine("  cci pill on|off                         show or hide the always-on pastille (also: Hide button in its list)");
             Console.WriteLine("  cci doctor                              print a diagnostic report (attach it to bug reports)");
             Console.WriteLine("  cci quit                                stop the background island");
             Console.WriteLine("  cci dump --out <dir> [--lang en|fr] [--logo]  render preview PNGs (logo only with --logo)");
@@ -176,6 +178,20 @@ namespace ClaudeIsland
                 Console.WriteLine("On the public server the topic name is the only secret: do not share it.");
                 Console.WriteLine("By default only project, branch and alert type are sent, never commands.");
             }
+            return 0;
+        }
+
+        /// <summary>cci pill on|off: writes "pill" into config.json and restarts the island so it takes effect.</summary>
+        static int PillCmd(string[] args)
+        {
+            string v = args.Length > 1 ? args[1].ToLowerInvariant() : "";
+            if (v != "on" && v != "off") { Console.WriteLine("Usage: cci pill on|off"); return 2; }
+            string err;
+            if (!Config.SetKey("pill", v == "on", out err)) { Console.Error.WriteLine("Error: " + err); return 1; }
+            Client.Quit();                                   // the island re-reads the config when it restarts on the next event
+            bool fr = French();
+            if (v == "on") Console.WriteLine(fr ? "Pastille activ\u00e9e : elle r\u00e9appara\u00eet au prochain \u00e9v\u00e9nement de Claude Code." : "Pastille on: it comes back with the next Claude Code event.");
+            else Console.WriteLine(fr ? "Pastille masqu\u00e9e. Pour la r\u00e9activer : cci pill on" : "Pastille hidden. To bring it back: cci pill on");
             return 0;
         }
 
