@@ -97,7 +97,7 @@ Away from your desk, send the same alerts to your iPhone, and from there to your
 
 When it pushes: at once for every card when you have been away from the keyboard and mouse for 60 s (`ntfyIdleSec`) or if `ntfyAlways` is on; otherwise only a card that needs you and is still unanswered after 10 s (`ntfyDelaySec`). A card you answer in time is never pushed, and finished/error cards are not pushed while you are working at the PC.
 
-**Privacy:** the public ntfy server is not private, and the topic name is the only secret, so `notify-setup` generates a long random one and you should not share it. By default only the project, the branch and the alert type ("Needs your permission") are sent, never commands, questions or messages; set `ntfyContent` to `true` to include them, or use a [self-hosted server](https://docs.ntfy.sh/install/) with `ntfyServer` and `ntfyToken`.
+**Privacy:** the public ntfy server is not private, and the topic name is the only secret, so `notify-setup` generates a long random one and you should not share it. By default only the project, the branch and a plain-language sentence ("Task finished", "Claude needs your permission") are sent, never commands, questions or messages; set `ntfyContent` to `true` to include them, or use a [self-hosted server](https://docs.ntfy.sh/install/) with `ntfyServer` and `ntfyToken`.
 
 ### Allow / Deny from the card (experimental, off by default)
 

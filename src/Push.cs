@@ -111,14 +111,27 @@ namespace ClaudeIsland
         /// <summary>Title, body, priority and tags for a card, following the privacy default.</summary>
         public static void Describe(Config cfg, CardModel m, out string title, out string message, out int priority, out string[] tags)
         {
-            title = string.IsNullOrEmpty(m.Project) ? "Claude Code" : m.Project;
-            if (!string.IsNullOrEmpty(m.Branch)) title += " \u00b7 " + m.Branch;
-            message = m.Headline ?? "";
+            // Plain-language sentence as the title (it is what the watch shows in bold), project and hint below.
+            string key, hint = null;
+            switch (m.Kind)
+            {
+                case CardKind.Permission: key = "p_permission"; hint = "p_hint_needs"; break;
+                case CardKind.Question: key = "p_question"; hint = "p_hint_needs"; break;
+                case CardKind.Plan: key = "p_plan"; hint = "p_hint_needs"; break;
+                case CardKind.Waiting: key = "p_waiting"; hint = "p_hint_needs"; break;
+                case CardKind.Done: key = "p_done"; hint = "p_hint_done"; break;
+                case CardKind.Error: key = "p_error"; hint = "p_hint_error"; break;
+                default: key = "p_info"; break;
+            }
+            title = Strings.T(key);
+            message = string.IsNullOrEmpty(m.Project) ? "Claude Code" : m.Project;
+            if (!string.IsNullOrEmpty(m.Branch)) message += " \u00b7 " + m.Branch;
             if (cfg.NtfyContent)
             {
                 if (!string.IsNullOrEmpty(m.SessionLine)) message += "\n" + CardRenderer.Clean(m.SessionLine, 120);
                 if (!string.IsNullOrEmpty(m.Detail)) message += "\n" + CardRenderer.Clean(m.Detail, 240);
             }
+            else if (hint != null) message += "\n" + Strings.T(hint);
             priority = KindInfo.NeedsYou(m.Kind) || m.Kind == CardKind.Error ? 4 : 3;
             switch (m.Kind)
             {

@@ -97,7 +97,7 @@ Loin de votre bureau, envoyez les mêmes alertes à votre iPhone, puis à votre 
 
 Quand l'envoi a lieu : tout de suite pour chaque carte si vous êtes resté 60 s sans toucher clavier ni souris (`ntfyIdleSec`) ou si `ntfyAlways` est activé ; sinon seulement une carte qui vous attend et reste sans réponse après 10 s (`ntfyDelaySec`). Une carte à laquelle vous répondez à temps n'est jamais envoyée, et les cartes « terminé » ou « erreur » ne le sont pas quand vous travaillez au PC.
 
-**Confidentialité :** le serveur public ntfy n'est pas privé et le nom du topic est le seul secret : `notify-setup` en génère un long et aléatoire, ne le partagez pas. Par défaut seuls le projet, la branche et le type d'alerte (« Autorisation requise ») sont envoyés, jamais les commandes, questions ou messages ; mettez `ntfyContent` à `true` pour les inclure, ou utilisez un [serveur auto-hébergé](https://docs.ntfy.sh/install/) avec `ntfyServer` et `ntfyToken`.
+**Confidentialité :** le serveur public ntfy n'est pas privé et le nom du topic est le seul secret : `notify-setup` en génère un long et aléatoire, ne le partagez pas. Par défaut seuls le projet, la branche et une phrase simple (« Tâche terminée », « Claude demande la permission ») sont envoyés, jamais les commandes, questions ou messages ; mettez `ntfyContent` à `true` pour les inclure, ou utilisez un [serveur auto-hébergé](https://docs.ntfy.sh/install/) avec `ntfyServer` et `ntfyToken`.
 
 ### Autoriser / Refuser depuis la carte (expérimental, désactivé par défaut)
 

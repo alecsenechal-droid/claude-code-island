@@ -184,7 +184,8 @@ namespace ClaudeIsland
             Config c = Config.Load();
             if (!Push.Enabled(c)) { Console.WriteLine("No topic configured. Run: cci notify-setup"); return 1; }
             string err;
-            bool ok = Push.SendSync(c, "claude-code-island", "Test: if you read this on your phone or watch, alerts work.", 3, new string[] { "white_check_mark" }, out err);
+            Strings.Init(c.Language);
+            bool ok = Push.SendSync(c, Strings.T("p_test"), Strings.T("p_test_body"), 3, new string[] { "white_check_mark" }, out err);
             Console.WriteLine(ok ? "Sent to " + c.NtfyServer + ". Check your phone and watch." : "Failed: " + err);
             return ok ? 0 : 1;
         }

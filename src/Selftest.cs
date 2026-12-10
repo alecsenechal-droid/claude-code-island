@@ -370,8 +370,8 @@ namespace ClaudeIsland
             string body = WaitPush(null, 4000);
             Check(body != null, "a finished card is pushed to the phone");
             Dictionary<string, object> pj = Json.ParseObject(body);
-            Check(pj != null && Json.Str(pj, "topic") == "selftest-topic" && Json.Str(pj, "title").StartsWith("proj-a"), "push carries the topic and the project as title");
-            Check(Json.Str(pj, "message") == "Finished" && !body.Contains("Everything finished"), "titles only by default: the message text is not sent");
+            Check(pj != null && Json.Str(pj, "topic") == "selftest-topic" && Json.Str(pj, "title") == "Task finished", "push carries the topic and a plain-language title");
+            Check(Json.Str(pj, "message").StartsWith("proj-a") && Json.Str(pj, "message").Contains("ready on your computer") && !body.Contains("Everything finished"), "message names the project; the assistant's text is not sent by default");
             Check(Json.Int(pj, "priority", 0) == 3, "finished is normal priority");
             Send(Ev("SessionEnd", s1, cwd)); Settles(0);
 
